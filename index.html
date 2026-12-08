@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#f5f2ea">
+  <meta name="description" content="用几个选择、两段记忆，好好回看你的2026。看见生活的全貌、自己的力量，以及2027年值得迈出的一小步。免费，无需登录，记录保存在本机。">
+  <title>见年 · 好好回看你的2026</title>
+  <link rel="icon" href="./icon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="./styles.css">
+  <link rel="stylesheet" href="./share.css">
+  <script src="./vendor/qrcode.js" defer></script>
+  <script type="module" src="./app.mjs"></script>
+</head>
+<body>
+  <a href="#main" class="skip-link">跳到主要内容</a>
+  <header class="site-header">
+    <a class="brand" href="#" aria-label="见年，回到首页"><span class="brand-mark" aria-hidden="true">见</span><span>见年<span class="brand-en">YEAR IN VIEW</span></span></a>
+    <div class="header-right"><span class="edition">2026 年度回顾</span><button class="privacy-button" type="button" data-action="privacy"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="10" width="14" height="11" rx="3"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/></svg><span id="save-state">记录留在本机</span></button></div>
+  </header>
+  <main id="main" tabindex="-1"></main>
+  <footer class="site-footer"><span>给每一种努力生活的方式，留一页。</span><button type="button" data-action="method">关于这份回顾</button></footer>
+  <div id="toast" class="toast" role="status" aria-live="polite"></div>
+  <dialog id="info-dialog" class="info-dialog"><div id="dialog-content"></div><button class="button primary dialog-close" data-action="close-dialog" type="button">知道了</button></dialog>
+  <dialog id="reset-dialog" class="info-dialog"><p class="eyebrow">重新开始</p><h2>为新的一页腾出位置？</h2><p>这会清除当前浏览器里回顾的评分与文字。高光分享草稿与已发布链接会保留，可以在分享编辑器管理。</p><div class="dialog-actions"><button type="button" class="button secondary" data-action="cancel-reset">保留记录</button><button type="button" class="button danger" data-action="confirm-reset">清空回顾并重新开始</button></div></dialog>
+  <input type="file" id="import-file" accept=".json,application/json" hidden>
+  <noscript><div class="noscript">这份交互回顾需要启用 JavaScript。你的记录只会保存在当前浏览器。</div></noscript>
+</body>
+</html>
