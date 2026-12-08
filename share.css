@@ -5,3 +5,5 @@
 @media(max-height:710px){.story-cover{padding-top:10px;padding-bottom:10px}.story-year{font-size:105px;margin:5px 0 10px}.story-cover h1{font-size:27px}.story-keywords{margin-top:13px}.story-note{margin-top:15px;font-size:12px}.story-cover-line{height:25px;margin:15px 0}.story-ending h1{font-size:30px;margin:13px 0}.story-end-star{font-size:35px;margin-bottom:6px}.story-ending-year{font-size:55px;margin-top:10px}.story-create{margin-top:15px}.story-moment{gap:11px}.story-caption h1{font-size:21px;line-height:1.7}.story-caption{margin-top:9px}.story-moment .story-photo-frame{padding-bottom:14px}.story-photo-frame img{max-height:36dvh}.story-topbar{min-height:21px}.story-bottom{padding-top:9px}.text-story-star{font-size:85px}.text-only .story-caption h1{font-size:26px}}
 
 .share-form .field-label,.publish-consent,.publish-paper>p{font-size:14px}.publish-paper .publish-footnote,.photo-help{font-size:12px}.share-preview-aside>.text-link{font-size:12px;margin-top:9px}
+
+.publish-paper .service-notice{font-size:12px;padding:11px 12px;border:1px solid #cdbb8c;background:#f3ecd9;color:#80643d;border-radius:4px;line-height:1.9}
