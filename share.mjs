@@ -1,281 +1,139 @@
-import { SHARE_API } from './config.mjs';
 import { esc, icon } from './views.mjs';
-import { encodeTextStory, decodeTextStory } from './share-codec.mjs';
+import { worker, yearArt, drawYear, drawWorker } from './doodles.mjs';
+import { MONTHS, MONTH_EN, THEMES, STORY_WORDS, createAnnualDraft, normalizeAnnualDraft, hasMonth, annualTitle, makeAnnualStory } from './annual-story.mjs';
+import { buildReport } from './core.mjs';
+import { decodeTextStory } from './share-codec.mjs';
 
-const THEMES = { sunset: ['落日橘', '#bf4e32', '#fff4df', '#eeb977'], midnight: ['深夜蓝', '#182d4b', '#f1ede0', '#b0c4d9'], meadow: ['青草绿', '#3b5846', '#f4f0dc', '#c3d19b'] };
-const freshDraft = () => ({ version: 1, name: '', title: '每一束微光，都算数。', note: '', theme: 'sunset', keywords: [], highlights: [] });
-let draft = freshDraft(), ready = false, loading, cfg, db, busy = false, published = [], activeStory, storyIndex = 0, storyContext = '', touchX;
-let lastTextShare;
-const PUBLIC_KEY = 'jiannian-published-v1';
-function showError(error) { cfg.notify(error?.message || '暂时没有完成，请稍后再试。'); }
-async function database() {
-  if (db) return db;
-  return db = await new Promise((resolve, reject) => {
-    const req = indexedDB.open('jiannian-media-v1', 1);
-    req.onupgradeneeded = () => req.result.createObjectStore('drafts');
-    req.onsuccess = () => resolve(req.result); req.onerror = () => reject(req.error);
-  });
+let draft=createAnnualDraft(), ready=false, loading, cfg, db, busy=false, activeMonth=1, pendingMonth=1, activeStory, storyIndex=0, storyContext='', touchX, saveTimer;
+const DRAFT_KEY='2026-monthly-v2';
+const prompts=['刚开始这一年，你在期待什么？','谁陪你过了一个普通却温暖的日子？','有没有一件事，悄悄开始发芽？','哪一刻，你想把时间留住？','记一次出发，也记一次好好休息。','走到年中，你有什么变化？','这个夏天，什么让你觉得在生活？','一件小事，也可以撑起一个月。','有没有一次重新开始？','你把时间，留给了谁或什么？','有什么不容易，也值得记下来？','回头看，最想对自己说什么？'];
+const themeStyle=s=>{const t=THEMES[s.theme]||THEMES.sunset;return `--story-bg:${t[1]};--story-fg:${t[2]};--story-accent:${t[3]}`;};
+const countMonths=()=>draft.months.filter(hasMonth).length;
+async function database(){
+  if(db)return db;
+  db=await new Promise((resolve,reject)=>{const req=indexedDB.open('jiannian-media-v1',1);req.onupgradeneeded=()=>req.result.createObjectStore('drafts');req.onsuccess=()=>resolve(req.result);req.onerror=()=>reject(req.error);});return db;
 }
-async function persistDraft() {
-  try {
-    const conn = await database();
-    await new Promise((resolve, reject) => { const tx = conn.transaction('drafts', 'readwrite'); tx.objectStore('drafts').put(structuredClone(draft), '2026'); tx.oncomplete = resolve; tx.onerror = () => reject(tx.error); });
-  } catch { cfg.notify('照片草稿暂时无法保存到本机，请保持页面打开，或下载独立分享网页。'); }
+async function readDraft(key){const conn=await database();return new Promise((resolve,reject)=>{const r=conn.transaction('drafts').objectStore('drafts').get(key);r.onsuccess=()=>resolve(r.result);r.onerror=()=>reject(r.error);});}
+async function persistDraft(){
+  clearTimeout(saveTimer);
+  try{const conn=await database();await new Promise((resolve,reject)=>{const tx=conn.transaction('drafts','readwrite');tx.objectStore('drafts').put(structuredClone(draft),DRAFT_KEY);tx.oncomplete=resolve;tx.onerror=()=>reject(tx.error);});}
+  catch{cfg.notify('这次的草稿暂时无法保存，请先下载年度网页备份。');}
 }
-function loadDraft() {
-  if (loading) return loading;
-  loading = (async () => {
-    try {
-      const conn = await database();
-      const value = await new Promise((resolve, reject) => { const req = conn.transaction('drafts').objectStore('drafts').get('2026'); req.onsuccess = () => resolve(req.result); req.onerror = () => reject(req.error); });
-      if (value?.version === 1 && Array.isArray(value.highlights)) draft = cleanDraft(value);
-    } catch { /* Editing still works for this session. */ }
-    try { published = JSON.parse(localStorage.getItem(PUBLIC_KEY) || '[]').filter(v => /^[a-f0-9-]{36}$/.test(v.id) && typeof v.token === 'string').slice(0, 30); } catch { published = []; }
-    ready = true; if (document.body.dataset.view === 'share') cfg.refresh();
-  })();
-  return loading;
+function scheduleSave(){clearTimeout(saveTimer);saveTimer=setTimeout(persistDraft,350);}
+function loadDraft(){
+  if(loading)return loading;
+  loading=(async()=>{try{const value=await readDraft(DRAFT_KEY)||await readDraft('2026');if(value)draft=normalizeAnnualDraft(value);}catch{/* Keep this session editable. */}ready=true;if(document.body.dataset.view==='share')cfg.refresh();})();return loading;
 }
-function cleanDraft(value) {
-  const t = (v, n) => typeof v === 'string' ? v.slice(0, n) : '';
-  return { version: 1, name: t(value.name, 20), title: t(value.title, 30), note: t(value.note, 80), theme: THEMES[value.theme] ? value.theme : 'sunset', keywords: Array.isArray(value.keywords) ? value.keywords.filter(v => typeof v === 'string').map(v => v.slice(0, 12)).slice(0, 3) : [], highlights: value.highlights.slice(0, 5).map(v => ({ id: typeof v.id === 'string' ? v.id : crypto.randomUUID(), caption: t(v.caption, 100), image: typeof v.image === 'string' && /^data:image\/jpeg;base64,[A-Za-z0-9+/=]+$/.test(v.image) && v.image.length < 530000 ? v.image : '' })) };
+function refreshEditor(){const y=window.scrollY;cfg.refresh();window.scrollTo({top:y,behavior:'instant'});}
+function updatePreview(){
+  const count=countMonths(),m=draft.months[activeMonth-1],cell=document.querySelector(`[data-action="share-month"][data-month="${activeMonth}"]`);
+  if(cell){cell.classList.toggle('has-memory',hasMonth(m));cell.setAttribute('aria-label',`${MONTHS[activeMonth-1]}${hasMonth(m)?'，已有记录':'，尚未记录'}`);}
+  for(const el of document.querySelectorAll('[data-month-count]'))el.textContent=`${count} / 12 个月`;
+  const title=document.querySelector('#preview-title'),name=document.querySelector('#preview-name');if(title)title.textContent=annualTitle(draft);if(name)name.textContent=draft.name?`${draft.name}的年度故事`:'我的十二个月，慢慢说给你听。';
 }
-function persistPublished() {
-  try { localStorage.setItem(PUBLIC_KEY, JSON.stringify(published)); return true; } catch { return false; }
+export function initShare(config){
+  cfg=config;const input=document.createElement('input');input.id='photo-upload';input.type='file';input.accept='image/jpeg,image/png,image/webp,image/avif';input.hidden=true;document.body.append(input);input.addEventListener('change',uploadPhoto);
+  const modal=document.createElement('dialog');modal.id='story-dialog';modal.className='story-dialog';document.body.append(modal);modal.addEventListener('close',()=>{storyContext='';});
+  for(const el of [modal,cfg.main]){el.addEventListener('touchstart',e=>{if(storyContext)touchX=e.changedTouches[0]?.clientX;},{passive:true});el.addEventListener('touchend',storySwipe,{passive:true});}
+  const restore=document.createElement('input');restore.id='story-restore';restore.type='file';restore.accept='.json,application/json';restore.hidden=true;document.body.append(restore);
+  restore.addEventListener('change',async e=>{const file=e.target.files?.[0];e.target.value='';if(!file)return;try{if(file.size>8*1024*1024)throw Error('草稿文件超过 8 MB，请选择见年导出的故事草稿。');const value=JSON.parse(await file.text());if(!((value.version===2&&Array.isArray(value.months))||(value.version===1&&Array.isArray(value.highlights))))throw Error('这不是有效的年度故事草稿。');const recovered=normalizeAnnualDraft(value);if(countMonths()||draft.inbox.length)cfg.download(JSON.stringify(draft),'见年-2026-恢复前故事备份.json','application/json');draft=recovered;activeMonth=draft.months.find(m=>hasMonth(m))?.month||1;await persistDraft();cfg.go();cfg.notify('年度故事草稿已恢复。');}catch(error){cfg.notify(error instanceof SyntaxError?'文件格式不正确，请选择见年导出的故事草稿。':error.message);}});
+  window.addEventListener('pagehide',()=>{if(ready)persistDraft();});loadDraft();
 }
-export function initShare(config) {
-  cfg = config;
-  const input = document.createElement('input'); input.id = 'photo-upload'; input.type = 'file'; input.multiple = true; input.accept = 'image/jpeg,image/png,image/webp,image/avif'; input.hidden = true; document.body.append(input);
-  input.addEventListener('change', uploadPhotos);
-  const modal = document.createElement('dialog'); modal.id = 'story-dialog'; modal.className = 'story-dialog'; document.body.append(modal);
-  modal.addEventListener('close', () => { storyContext = ''; });
-  modal.addEventListener('touchstart', event => { touchX = event.changedTouches[0]?.clientX; }, { passive: true });
-  modal.addEventListener('touchend', storySwipe, { passive: true });
-  cfg.main.addEventListener('touchstart', event => { if (storyContext === 'public') touchX = event.changedTouches[0]?.clientX; }, { passive: true });
-  cfg.main.addEventListener('touchend', storySwipe, { passive: true });
-  loadDraft();
+function storySwipe(e){if(!storyContext||touchX==null||e.target.closest('button,input,a,textarea'))return;const dx=e.changedTouches[0]?.clientX-touchX;if(Math.abs(dx)>45)storyMove(dx<0?1:-1);touchX=null;}
+export function renderShareEditor(){
+  if(!ready)return '<div class="loading-state">正在取回你的年度故事…</div>';
+  const m=draft.months[activeMonth-1],count=countMonths(),photo=draft.months.find(m=>m.image)?.image;
+  return `<div class="share-workspace annual-workspace"><div class="share-back"><button type="button" class="text-link" data-action="home">← 回到年度回顾</button><button type="button" class="text-link" data-action="share-example">看看年度故事示例 ↗</button></div><div class="step-heading"><p class="eyebrow">TWELVE MONTHS. ONE AND ONLY YOU.</p><h1 data-page-title tabindex="-1">十二个月，<br>拼成独一无二的这一年。</h1><p>每月一张照片、一句故事。不必填满，好日子与难走的路都可以留下。</p>${worker('carry','step-doodle')}</div><div class="share-editor-layout"><div class="share-form"><section class="form-paper months-paper"><div class="question-title"><h2><span class="section-index">01</span> 留下这些日子</h2><span data-month-count>${count} / 12 个月</span></div><div class="month-picker" role="group" aria-label="选择记录的月份">${draft.months.map(item=>`<button type="button" class="month-cell ${item.month===activeMonth?'active':''} ${hasMonth(item)?'has-memory':''}" data-action="share-month" data-month="${item.month}" aria-pressed="${item.month===activeMonth}" aria-label="${MONTHS[item.month-1]}${hasMonth(item)?'，已有记录':'，尚未记录'}">${item.image?`<img src="${item.image}" alt="" loading="lazy">`:''}<span>${String(item.month).padStart(2,'0')}</span><i aria-hidden="true"></i></button>`).join('')}</div><div class="active-month-heading"><h3>${MONTHS[activeMonth-1]} <span>${MONTH_EN[activeMonth-1]}</span></h3><span>一件值得记住的事就好</span></div><div class="month-photo-area ${m.image?'with-photo':''}">${m.image?`<img class="month-photo" src="${m.image}" alt="${MONTHS[activeMonth-1]}的年度照片">${worker('climb','photo-worker')}`:`<button type="button" class="month-upload" data-action="share-photo" ${busy?'disabled':''}>${icon('plus')}<strong>为${MONTHS[activeMonth-1]}选一张照片</strong><span>也可以直接在下面写一句故事</span></button>${worker('carry','upload-worker')}`}</div>${m.image?'<div class="month-photo-actions"><button type="button" class="text-link" data-action="share-photo">换一张照片</button><button type="button" class="text-link" data-action="share-clear-photo">移除照片，保留故事</button></div>':''}<label class="field-label month-caption-label" for="month-caption">这个月，什么值得留下？<textarea id="month-caption" data-share-caption="${activeMonth}" rows="2" maxlength="100" placeholder="${prompts[activeMonth-1]}">${esc(m.caption)}</textarea></label><div class="month-editor-bottom"><span>最多 100 字，照片与故事选一项也可以。</span><button type="button" class="text-link" data-action="share-next-month">${activeMonth===12?'再看看一月':'再记下一个月'} →</button></div><p class="photo-help">JPG / PNG / WebP / AVIF · 每张不超过 15 MB · 自动压缩</p></section>${draft.inbox.length?`<section class="form-paper legacy-paper"><h2>你之前留下的片段还在</h2><p class="field-hint">选一个月份，把它接进这次的年度故事。</p>${draft.inbox.map((v,i)=>`<div class="legacy-item">${v.image?`<img src="${v.image}" alt="之前保留的照片">`:''}<p>${esc(v.caption)||'一张之前保存的照片'}</p><label class="sr-only" for="legacy-${i}">片段 ${i+1} 对应月份</label><select id="legacy-${i}">${MONTHS.map((n,j)=>`<option value="${j+1}">${n}</option>`).join('')}</select><button type="button" class="button secondary" data-action="share-place-legacy" data-index="${i}">放入本月</button></div>`).join('')}</section>`:''}<section class="form-paper reflections-paper"><div class="question-title"><h2><span class="section-index">02</span> 回头看，我想说</h2><span>每句都选填</span></div><p class="field-hint">照片记下发生过什么，这几句，留给这一年的自己。</p><label class="field-label">今年，我更懂得了<textarea data-share-reflection="change" rows="2" maxlength="100" placeholder="一种变化、一份体会，或者终于接纳的自己。">${esc(draft.reflections.change)}</textarea></label><label class="field-label">这一年，想谢谢<textarea data-share-reflection="thanks" rows="2" maxlength="100" placeholder="一个人、一段陪伴，也可以是没有放弃的自己。">${esc(draft.reflections.thanks)}</textarea></label><label class="field-label">明年，给自己的一小步<textarea data-share-reflection="next" rows="2" maxlength="100" placeholder="不必宏大，想把什么继续留在生活里？">${esc(draft.reflections.next)}</textarea></label><button type="button" class="text-link" data-action="share-from-review">带入我刚才回顾里的年度词、感谢与下一步</button></section><section class="form-paper cover-paper"><div class="question-title"><h2><span class="section-index">03</span> 给这一年起个名字</h2><span>不写，也会有封面</span></div><label class="field-label">封面标题<input type="text" maxlength="40" data-share-field="title" value="${esc(draft.title)}" placeholder="${esc(annualTitle({...draft,title:''}))}"></label><label class="field-label">你的称呼<span>选填，留给想认识你这一年的人</span><input type="text" maxlength="20" data-share-field="name" value="${esc(draft.name)}" placeholder="例如：小林"></label><p class="field-label">挑几个今年的关键词 <span>最多 3 个，选填</span></p><div class="choices story-word-choices" role="group" aria-label="年度故事关键词">${[...new Set([...STORY_WORDS,...draft.keywords])].map(w=>`<button type="button" class="chip ${draft.keywords.includes(w)?'selected':''}" aria-pressed="${draft.keywords.includes(w)}" data-action="share-word" data-value="${esc(w)}">${esc(w)}</button>`).join('')}</div><div class="theme-choices" role="group" aria-label="年度故事颜色">${Object.entries(THEMES).map(([id,[name,bg]])=>`<button type="button" class="theme-chip ${id===draft.theme?'selected':''}" style="--theme-swatch:${bg}" data-action="share-theme" data-value="${id}" aria-pressed="${id===draft.theme}"><i></i>${name}</button>`).join('')}</div></section></div><aside class="share-preview-aside"><div class="phone-preview" style="${themeStyle(draft)}"><div class="phone-speaker"></div><span class="phone-kicker">A YEAR OF BEING ME.</span><div class="phone-year">${yearArt()}</div><h2 id="preview-title">${esc(annualTitle(draft))}</h2><p id="preview-name">${esc(draft.name?`${draft.name}的年度故事`:'我的十二个月，慢慢说给你听。')}</p><div class="phone-photo-stack">${photo?`<img src="${photo}" alt="封面中的年度照片">`:`<span>那些平凡的日子，<br>都算数。</span>`}</div>${worker('climb','phone-worker')}<span class="phone-footer">风雨彩虹，都是我。 · 见年</span></div><div class="generate-paper"><p class="generate-count">已收好 <strong data-month-count>${count} / 12 个月</strong></p><button type="button" class="button primary" data-action="share-generate" ${busy?'disabled':''}>生成我的年度回顾</button><p>记得多少，就留下多少。</p><div class="local-exports"><button type="button" data-action="share-long-image">${icon('download')}保存朋友圈长图</button><button type="button" data-action="share-preview-cover">保存年度封面</button><button type="button" data-action="share-download">下载翻页网页</button><button type="button" data-action="share-backup">备份故事草稿</button><button type="button" data-action="share-import">恢复故事草稿</button></div><p class="local-note">${icon('lock')}照片与文字只在本机处理。<br>长图可直接分享，网页下载后可离线打开。</p></div></aside></div><div class="mobile-story-bar"><span data-month-count>${count} / 12 个月</span><button type="button" class="button primary" data-action="share-generate">看看我的年度回顾 →</button></div></div>`;
 }
-function storySwipe(event) {
-  if (!storyContext || touchX == null || event.target.closest('button,input,a')) return;
-  const dx = event.changedTouches[0]?.clientX - touchX;
-  if (Math.abs(dx) > 45) storyMove(dx < 0 ? 1 : -1);
-  touchX = null;
+export function handleShareInput(e){
+  const f=e.target.dataset.shareField,r=e.target.dataset.shareReflection,n=Number(e.target.dataset.shareCaption);
+  if(['name','title'].includes(f))draft[f]=e.target.value;
+  else if(['change','thanks','next'].includes(r))draft.reflections[r]=e.target.value;
+  else if(n>=1&&n<=12)draft.months[n-1].caption=e.target.value;
+  else return;updatePreview();scheduleSave();
 }
-export function renderShareEditor() {
-  if (!ready) return '<div class="loading-state">正在取回你的高光草稿…</div>';
-  return `<div class="share-workspace"><div class="share-back"><button type="button" class="text-link" data-action="home">回到年度回顾</button><button type="button" class="text-link" data-action="share-links">管理已发布的链接${published.length ? `（${published.length}）` : ''}</button></div><div class="step-heading"><p class="eyebrow">MY HIGHLIGHTS, MY STORY</p><h1 data-page-title tabindex="-1">把这一年的光，<br>留给自己，也分享给在意的人。</h1><p>几张照片、几句心里话，就是你的年度故事。没有照片，也可以只用文字。</p></div><div class="share-editor-layout"><div class="share-form"><section class="form-paper"><div class="question-title"><h2>这一年的封面</h2><span>会出现在公开分享页</span></div><label class="field-label">你的称呼<span>选填，不需要真实姓名</span><input data-share-field="name" maxlength="20" value="${esc(draft.name)}" placeholder="比如：小林"></label><label class="field-label">故事的名字<input data-share-field="title" maxlength="30" value="${esc(draft.title)}" placeholder="给我的 2026，起个名字"></label><label class="field-label">写给这一年的一句话<span>选填，80 字以内</span><textarea data-share-field="note" maxlength="80" rows="2" placeholder="比如：谢谢那些普通却发着光的日子。">${esc(draft.note)}</textarea></label><div class="theme-choices" role="group" aria-label="分享页颜色">${Object.entries(THEMES).map(([id, [name, bg]]) => `<button type="button" class="theme-chip ${id === draft.theme ? 'selected' : ''}" style="--theme-swatch:${bg}" data-action="share-theme" data-value="${id}" aria-pressed="${id === draft.theme}"><i></i>${name}</button>`).join('')}</div>${cfg.getState().weather.length ? `<button class="text-link" data-action="share-keywords" type="button">${draft.keywords.length ? '移除' : '带入'}我的年度关键词</button>` : ''}</section><section class="form-paper highlights-paper"><div class="question-title"><h2>我的高光片段</h2><span>最多 5 个 · 可随时排序</span></div><p class="field-hint">大成就、小确幸、一顿饭或一次出发，值得记住就好。</p><div class="highlight-list">${draft.highlights.map((h, i) => `<section class="highlight-editor"><div class="highlight-topline"><span>片段 ${i + 1}</span><div><button type="button" data-action="share-up" data-id="${h.id}" ${i === 0 ? 'disabled' : ''} aria-label="片段${i + 1}上移">上移</button><button type="button" data-action="share-down" data-id="${h.id}" ${i === draft.highlights.length - 1 ? 'disabled' : ''} aria-label="片段${i + 1}下移">下移</button><button type="button" data-action="share-remove" data-id="${h.id}" aria-label="移除片段${i + 1}">移除</button></div></div>${h.image ? `<img class="highlight-thumbnail" src="${h.image}" alt="你选择的第${i + 1}张高光照片">` : '<div class="text-highlight-symbol" aria-hidden="true">✳</div>'}<label class="field-label">给这个片段配一句话<textarea rows="2" data-share-caption="${h.id}" maxlength="100" placeholder="那天发生了什么？为什么想把它留住？">${esc(h.caption)}</textarea></label></section>`).join('') || '<div class="upload-empty"><span>✳</span><p>这里等着，你想留下的一束光。</p><small>照片只会在你确认发布后上传</small></div>'}</div><div class="highlight-add">${draft.highlights.length < 5 ? `<button type="button" class="button secondary" data-action="share-photo">${icon('photo')}选择照片</button><button type="button" class="button secondary" data-action="share-text">${icon('plus')}添加文字片段</button>` : '<p class="field-hint">5 个片段已经装满这一页，也足够闪亮。</p>'}</div><p class="photo-help">支持 JPG / PNG / WebP / AVIF，每张原图不超过 15 MB。会自动压缩，移除照片定位等原始信息。</p>${cfg.getState().bright.text.trim() ? '<button type="button" class="text-link" data-action="share-bright">把我的微光片段加进来</button>' : ''}</section></div><aside class="share-preview-aside"><div class="phone-preview theme-${draft.theme}" style="--story-bg:${THEMES[draft.theme][1]};--story-fg:${THEMES[draft.theme][2]};--story-accent:${THEMES[draft.theme][3]}"><div class="phone-speaker"></div><span class="phone-kicker">MY YEAR IN VIEW</span><div class="phone-year">2026<span>✳</span></div><h2 id="preview-title">${esc(draft.title || '我的 2026')}</h2><p id="preview-name">${esc(draft.name ? `${draft.name}的年度故事` : '一些值得记住的，属于我的时刻。')}</p><div class="phone-photo-stack">${draft.highlights.find(h => h.image) ? `<img src="${draft.highlights.find(h => h.image).image}" alt="封面中的高光照片">` : '<span>KEEP THE LIGHT.</span>'}</div><span class="phone-footer">风雨彩虹，都是我。 · 见年</span></div><button type="button" class="button secondary preview-story-button" data-action="share-preview">预览完整故事</button><button type="button" class="text-link" data-action="share-preview-cover">保存高光封面图</button><div class="publish-paper"><h2>准备分享这一年的光</h2><p class="service-notice">照片故事的云端发布仍在验证，当前测试网络连接受限。文字故事链接、封面和完整网页下载均可使用。</p><p>会公开：上方封面、选中的片段与照片。<br>评分、风雨片段与私人报告不会带入。</p><label class="publish-consent"><input type="checkbox" id="publish-consent">我确认这些照片与文字可以公开，拥有相应的分享权利。</label><button type="button" class="button primary" data-action="share-text-link">生成文字故事分享链接</button><p class="text-share-help">分享封面与片段文字，无需云端存储；链接转发后无法撤回。</p><button type="button" class="button secondary" id="publish-button" data-action="share-publish">尝试发布照片故事</button><p class="publish-footnote">照片故事发布成功后，链接 90 天有效。<br>可在当前设备撤回；每次发布生成新链接。</p><button type="button" class="text-link" data-action="share-download">下载独立分享网页</button></div></aside></div></div>`;
+async function compressPhoto(file){
+  if(!['image/jpeg','image/png','image/webp','image/avif'].includes(file.type))throw Error('请换成 JPG、PNG、WebP 或 AVIF 图片。');
+  if(file.size>15*1024*1024)throw Error('照片超过 15 MB，请选择小一点的图片。');
+  let im;try{im=await createImageBitmap(file,{imageOrientation:'from-image'});}catch{throw Error('这张照片无法打开，请换一张试试。');}
+  if(im.width*im.height>100000000){im.close();throw Error('照片分辨率过高，请缩小后再试。');}
+  const cv=document.createElement('canvas');let scale=Math.min(1,1400/Math.max(im.width,im.height)),out;
+  for(let i=0;i<5;i++){cv.width=Math.max(1,Math.round(im.width*scale));cv.height=Math.max(1,Math.round(im.height*scale));const c=cv.getContext('2d');c.fillStyle='#fff';c.fillRect(0,0,cv.width,cv.height);c.drawImage(im,0,0,cv.width,cv.height);out=cv.toDataURL('image/jpeg',.78-i*.055);if(out.length<480000)break;scale*=.82;}
+  im.close();if(!out||out.length>530000)throw Error('这张照片暂时压缩不了，请换一张试试。');return out;
 }
-export function handleShareInput(event) {
-  const field = event.target.dataset.shareField, captionId = event.target.dataset.shareCaption;
-  if (field && ['name', 'title', 'note'].includes(field)) {
-    draft[field] = event.target.value;
-    const live = document.querySelector(field === 'title' ? '#preview-title' : field === 'name' ? '#preview-name' : '#unused');
-    if (live) live.textContent = field === 'name' ? draft.name ? `${draft.name}的年度故事` : '一些值得记住的，属于我的时刻。' : draft.title || '我的 2026';
-    persistDraft();
-  }
-  if (captionId) { const item = draft.highlights.find(h => h.id === captionId); if (item) { item.caption = event.target.value; persistDraft(); } }
+async function uploadPhoto(e){
+  const f=e.target.files?.[0];e.target.value='';if(!f||busy)return;const month=pendingMonth;busy=true;
+  try{const image=await compressPhoto(f);draft.months[month-1].image=image;activeMonth=month;await persistDraft();busy=false;refreshEditor();cfg.notify(`${MONTHS[month-1]}的照片收好了，故事可以慢慢写。`);}catch(error){cfg.notify(error.message);}finally{busy=false;}
 }
-async function compressPhoto(file) {
-  if (!['image/jpeg', 'image/png', 'image/webp', 'image/avif'].includes(file.type)) throw new Error('这张照片暂不支持，请换成 JPG、PNG、WebP 或 AVIF。');
-  if (file.size > 15 * 1024 * 1024) throw new Error('有一张照片超过 15 MB，请选择小一点的图片。');
-  let bitmap;
-  try { bitmap = await createImageBitmap(file, { imageOrientation: 'from-image' }); } catch { throw new Error('照片无法打开，请换一张常见格式的图片。'); }
-  if (bitmap.width * bitmap.height > 100000000) { bitmap.close(); throw new Error('这张照片分辨率过高，请缩小后再试。'); }
-  const canvas = document.createElement('canvas');
-  let scale = Math.min(1, 1400 / Math.max(bitmap.width, bitmap.height)), result;
-  for (let i = 0; i < 5; i++) {
-    canvas.width = Math.max(1, Math.round(bitmap.width * scale)); canvas.height = Math.max(1, Math.round(bitmap.height * scale));
-    const ctx = canvas.getContext('2d'); ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, canvas.width, canvas.height); ctx.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
-    result = canvas.toDataURL('image/jpeg', .78 - i * .055);
-    if (result.length < 480000) break; scale *= .82;
-  }
-  bitmap.close();
-  if (!result || result.length > 520000) throw new Error('这张照片暂时无法压缩到合适大小，请换一张试试。');
-  return result;
+function storyPages(s){
+  const ref=[['change','这一年，我更懂得了'],['thanks','这一年，想谢谢'],['next','明年，给自己的一小步']].filter(([k])=>s.reflections[k]?.trim());
+  const pages=[`<div class="story-cover"><p class="story-eyebrow">${esc(s.name?`${s.name}的年度故事`:'A YEAR OF BEING ME.')}</p><div class="story-year">${yearArt()}</div><h1>${esc(s.title)}</h1>${s.keywords.length?`<div class="story-keywords">${s.keywords.map(w=>`<span>${esc(w)}</span>`).join('')}</div>`:''}${worker('carry','story-cover-worker')}<p class="story-note">十二个月里的 ${s.months.length} 段记忆，<br>拼成独一无二的这一年。</p><p class="story-swipe-hint">点按下一页，或左右轻轻滑动 →</p></div>`];
+  for(const m of s.months)pages.push(`<div class="story-moment ${m.image?'has-photo':'text-only'}"><p class="story-eyebrow"><span>${esc(m.legacyLabel||MONTH_EN[m.month-1])}</span><span>2026 / ${String(m.month).padStart(2,'0')}</span></p><div class="story-month-title">${esc(m.legacyLabel||MONTHS[m.month-1])}<span>那时的我</span></div>${m.image?`<div class="story-photo-frame"><img src="${m.image}" alt="${esc(m.caption||MONTHS[m.month-1]+'的照片')}">${worker('climb','story-photo-worker')}</div>`:`<div class="text-memory-art">${worker('rest')}</div>`}<div class="story-caption"><h1>${esc(m.caption||'有些时刻，看见就能想起。')}</h1></div></div>`);
+  if(ref.length)pages.push(`<div class="story-reflections"><p class="story-eyebrow">LOOKING BACK, I WANT TO SAY</p><h1>回头看，<br>我想说。</h1>${ref.map(([k,label],i)=>`<div class="story-reflection"><span>0${i+1} / ${label}</span><p>${esc(s.reflections[k])}</p></div>`).join('')}${worker('grow','reflection-worker')}</div>`);
+  pages.push(`<div class="story-ending">${worker('cheer','story-ending-worker')}<p class="story-eyebrow">TO ALL THE DAYS AHEAD</p><h1>明年见。<br>也常常见自己。</h1><div class="story-ending-year">${yearArt(true)}</div><p>下一章，慢慢写。</p><div class="story-export-actions"><button type="button" class="button story-create" data-action="share-long-image">保存这份年度长图</button><button type="button" class="text-link" data-action="share-download">下载完整翻页网页</button></div></div>`);return pages;
 }
-async function uploadPhotos(event) {
-  const files = [...event.target.files || []]; event.target.value = ''; if (!files.length) return;
-  const allowed = Math.min(files.length, 5 - draft.highlights.length);
-  if (allowed < files.length) cfg.notify(`这次可以再添加 ${allowed} 张，最多保留 5 个片段。`);
-  busy = true;
-  try {
-    for (const file of files.slice(0, allowed)) {
-      const image = await compressPhoto(file);
-      draft.highlights.push({ id: crypto.randomUUID(), image, caption: '' });
-    }
-    await persistDraft(); cfg.refresh(); cfg.notify('照片已放进本机草稿，预览满意后再发布。');
-  } catch (error) { cfg.refresh(); showError(error); await persistDraft(); }
-  finally { busy = false; }
+function storyMarkup(){const s=activeStory,pages=storyPages(s),first=storyIndex===0,last=storyIndex===pages.length-1;return `<section class="story-shell" style="${themeStyle(s)}" aria-label="2026完整年度故事"><div class="story-progress" role="group" aria-label="故事页码">${pages.map((_,i)=>`<button type="button" aria-label="跳到第 ${i+1} 页，共 ${pages.length} 页" data-action="story-jump" data-index="${i}" class="${i<=storyIndex?'filled':''}" ${i===storyIndex?'aria-current="page"':''}></button>`).join('')}</div><div class="story-topbar"><span>见年 · MY 2026</span>${storyContext==='preview'?'<button type="button" data-action="story-close" aria-label="关闭故事预览">回到编辑</button>':`<a href="${esc(location.origin+location.pathname)}#share">写我的 2026</a>`}</div><div class="story-content" aria-live="polite">${pages[storyIndex]}</div><div class="story-bottom"><button type="button" data-action="story-prev" ${first?'disabled':''}>上一页</button><span>${storyIndex+1} / ${pages.length}</span><button type="button" data-action="${last?'story-replay':'story-next'}">${last?'再看一次':'下一页'}</button></div></section>`;}
+function refreshStory(){const host=storyContext==='preview'?document.querySelector('#story-dialog'):cfg.main;host.innerHTML=storyMarkup();}
+function storyMove(delta){if(!activeStory)return;storyIndex=Math.max(0,Math.min(storyPages(activeStory).length-1,storyIndex+delta));refreshStory();}
+export function handleStoryKeys(e){if(!storyContext||e.target.closest('input,textarea,select'))return;if(e.key==='ArrowRight'){e.preventDefault();storyMove(1);}else if(e.key==='ArrowLeft'){e.preventDefault();storyMove(-1);}}
+export function leaveStory(){storyContext='';activeStory=null;storyIndex=0;const d=document.querySelector('#story-dialog');if(d?.open)d.close();}
+function openStory(s,context='preview'){activeStory=s;storyIndex=0;storyContext=context;if(context==='preview'){refreshStory();document.querySelector('#story-dialog').showModal();}else{document.body.dataset.view='public';refreshStory();}}
+export function loadPublicStory(){cfg.main.innerHTML='<section class="empty-report"><h1>这一页，已经换了种记录方式。</h1><p>现在可以直接制作含照片的年度长图和离线网页。</p><button type="button" class="button primary" data-action="share-editor">制作我的年度故事</button></section>';}
+export async function loadTextStory(capsule){try{const old=await decodeTextStory(capsule);openStory({version:2,name:old.name,title:old.title,theme:old.theme,keywords:old.keywords,reflections:{change:'',thanks:old.note,next:''},months:old.highlights.map((h,i)=>({month:i+1,image:'',caption:h.caption,legacyLabel:`片段 ${i+1}`}))},'public');}catch(e){cfg.main.innerHTML=`<section class="empty-report"><h1>这份故事暂时无法打开。</h1><p>${esc(e.message)}</p><button type="button" class="button primary" data-action="share-editor">制作我的年度故事</button></section>`;}}
+function exportStory(){return storyContext&&activeStory?structuredClone(activeStory):makeAnnualStory(draft);}
+function wrap(c,text,x,y,max,lineHeight){let line='';for(const char of text.replace(/\s+/g,' ')){if(char==='\n'||c.measureText(line+char).width>max){c.fillText(line,x,y);line=char==='\n'?'':char;y+=lineHeight;}else line+=char;}if(line)c.fillText(line,x,y);return y;}
+async function imageOf(src){const im=new Image();im.src=src;await im.decode();return im;}
+function drawContained(c,im,x,y,w,h){const scale=Math.min(w/im.width,h/im.height),iw=im.width*scale,ih=im.height*scale;c.drawImage(im,x+(w-iw)/2,y+(h-ih)/2,iw,ih);}
+function scribble(c,x,y,w,h,color){c.strokeStyle=color;c.lineWidth=2.5;c.beginPath();c.moveTo(x+2,y+4);c.lineTo(x+w,y);c.lineTo(x+w-2,y+h+3);c.lineTo(x,y+h);c.lineTo(x+2,y+4);c.stroke();}
+async function canvasBlob(canvas,type='image/jpeg'){const blob=await new Promise(resolve=>canvas.toBlob(resolve,type,.93));if(!blob)throw Error('这次图片没能生成，请先下载翻页网页。');return blob;}
+async function saveCover(){
+  const s=exportStory(),t=THEMES[s.theme]||THEMES.sunset,cv=document.createElement('canvas');cv.width=1080;cv.height=1440;const c=cv.getContext('2d');c.fillStyle=t[1];c.fillRect(0,0,1080,1440);c.fillStyle=t[3];c.font='22px "Microsoft YaHei",sans-serif';c.fillText('见年  /  A YEAR OF BEING ME.',80,95);drawYear(c,75,162,895,false,t[2]);c.fillStyle=t[2];c.font='bold 47px "Microsoft YaHei",sans-serif';wrap(c,s.title,85,555,900,72);
+  const photo=s.months.find(m=>m.image)?.image;
+  if(photo){const im=await imageOf(photo);drawContained(c,im,110,735,860,390);scribble(c,100,724,880,412,t[2]);drawWorker(c,824,1005,155,'climb',t[2]);}else drawWorker(c,405,790,260,'carry',t[2]);
+  c.fillStyle=t[2];c.font='28px "Microsoft YaHei",sans-serif';c.fillText(s.name?`${s.name}的十二个月`:'我的十二个月，慢慢说给你听。',85,1240);c.fillStyle=t[3];c.font='23px "Microsoft YaHei",sans-serif';c.fillText(s.keywords.join(' / ')||'风雨彩虹，都是我。',85,1290);c.font='20px "Microsoft YaHei",sans-serif';c.fillText('2026 年度回顾 · 见年',85,1360);cfg.download(await canvasBlob(cv),'我的2026-年度封面.jpg');
 }
-function validatedStory() {
-  const story = cleanDraft(draft);
-  story.highlights = story.highlights.filter(h => h.image || h.caption.trim());
-  if (!story.highlights.length) throw new Error('先添加一张照片或一句高光文字，再试试。');
-  story.title = story.title.trim() || '每一束微光，都算数。';
-  return story;
+async function saveLongImage(){
+  const s=exportStory(),t=THEMES[s.theme]||THEMES.sunset,images=await Promise.all(s.months.map(m=>m.image?imageOf(m.image):null));
+  const cv=document.createElement('canvas');cv.width=1080;const maxPhotoHeight=s.months.length>8?520:620;
+  const heights=s.months.map((m,i)=>{const h=images[i]?Math.min(maxPhotoHeight,920*images[i].height/images[i].width):125;return h+300+Math.ceil([...m.caption].length/25)*46;});
+  const ref=[['change','今年，我更懂得了'],['thanks','这一年，想谢谢'],['next','明年，给自己的一小步']].filter(([k])=>s.reflections[k]?.trim());
+  const endHeight=520+ref.reduce((n,[k])=>n+160+Math.ceil([...s.reflections[k]].length/25)*46,0);
+  cv.height=840+heights.reduce((a,b)=>a+b,0)+endHeight;const c=cv.getContext('2d');if(!c)throw Error('当前设备暂时无法生成长图，可以先下载翻页网页。');c.fillStyle=t[1];c.fillRect(0,0,cv.width,cv.height);
+  c.fillStyle=t[3];c.font='22px "Microsoft YaHei",sans-serif';c.fillText('见年 / MY TWELVE MONTHS',80,85);drawYear(c,76,155,890,false,t[2]);c.fillStyle=t[2];c.font='bold 47px "Microsoft YaHei",sans-serif';wrap(c,s.title,80,555,915,72);c.font='27px "Microsoft YaHei",sans-serif';c.fillStyle=t[3];c.fillText(s.name?`${s.name}的年度故事`:'我的十二个月，慢慢说给你听。',80,735);c.fillText(s.keywords.join(' / '),80,790);
+  let y=840;
+  for(let i=0;i<s.months.length;i++){const m=s.months[i],im=images[i],h=im?Math.min(maxPhotoHeight,920*im.height/im.width):125;c.strokeStyle=t[3];c.lineWidth=1;c.beginPath();c.moveTo(80,y);c.lineTo(1000,y+2);c.stroke();c.fillStyle=t[3];c.font='22px "Microsoft YaHei",sans-serif';c.fillText(`2026 / ${String(m.month).padStart(2,'0')} / ${m.legacyLabel||MONTH_EN[m.month-1]}`,80,y+59);c.fillStyle=t[2];c.font='bold 46px "Microsoft YaHei",sans-serif';c.fillText(m.legacyLabel||MONTHS[m.month-1],80,y+130);if(im){drawContained(c,im,80,y+170,920,h);scribble(c,76,y+166,928,h+8,t[2]);drawWorker(c,876,y+170+h-95,115,'climb',t[2]);}else drawWorker(c,845,y+130,145,'rest',t[2]);c.fillStyle=t[2];c.font='32px "Microsoft YaHei",sans-serif';wrap(c,m.caption||'有些时刻，看见就能想起。',82,y+170+h+68,910,46);y+=heights[i];}
+  if(ref.length){c.fillStyle=t[2];c.font='bold 48px "Microsoft YaHei",sans-serif';c.fillText('回头看，我想说。',80,y+95);y+=145;for(const [k,label]of ref){c.fillStyle=t[3];c.font='23px "Microsoft YaHei",sans-serif';c.fillText(label,80,y+50);c.fillStyle=t[2];c.font='32px "Microsoft YaHei",sans-serif';const end=wrap(c,s.reflections[k],80,y+112,910,46);y=end+65;}}
+  drawWorker(c,820,cv.height-290,170,'cheer',t[2]);c.fillStyle=t[2];c.font='bold 42px "Microsoft YaHei",sans-serif';c.fillText('明年见。也常常见自己。',80,cv.height-195);c.fillStyle=t[3];c.font='23px "Microsoft YaHei",sans-serif';c.fillText('2026 → 2027 / 每一种认真生活，都值得记住。',80,cv.height-115);c.font='20px "Microsoft YaHei",sans-serif';c.fillText('我的年度回顾 · 见年',80,cv.height-58);cfg.download(await canvasBlob(cv),'我的2026-完整年度回顾长图.jpg');cfg.notify('年度长图已生成，可以保存到相册、分享给在意的人。');
 }
-function storyMarkup() {
-  const s = activeStory, theme = THEMES[s.theme] || THEMES.sunset, total = s.highlights.length + 2;
-  const first = storyIndex === 0, last = storyIndex === total - 1, current = s.highlights[storyIndex - 1];
-  const content = first ? `<div class="story-cover"><p class="story-eyebrow">${esc(s.name ? `${s.name}的年度故事` : 'MY YEAR, MY STORY')}</p><div class="story-year">2026<span>✳</span></div><h1>${esc(s.title)}</h1>${s.keywords.length ? `<div class="story-keywords">${s.keywords.map(w => `<span>${esc(w)}</span>`).join('')}</div>` : ''}<p class="story-note">${esc(s.note || '一些普通却发着光的日子，值得被记住。')}</p><div class="story-cover-line"></div><p class="story-swipe-hint">点按下方，或左右滑动，走进我的这一年</p></div>` : last ? `<div class="story-ending"><span class="story-end-star">✳</span><p class="story-eyebrow">TO ALL THE DAYS AHEAD</p><h1>风雨彩虹，<br>都是我。</h1><p>${esc(s.note || '谢谢所有的相遇，也谢谢一直向前的自己。')}</p><div class="story-ending-year">2027</div><span>下一章，慢慢写。</span><a class="button story-create" href="${esc(location.origin + location.pathname)}#share" target="_blank" rel="noopener">制作我的年度高光</a></div>` : `<div class="story-moment ${current.image ? 'has-photo' : 'text-only'}"><p class="story-eyebrow">MY LITTLE HIGHLIGHT <span>${String(storyIndex).padStart(2, '0')} / ${String(s.highlights.length).padStart(2, '0')}</span></p>${current.image ? `<div class="story-photo-frame"><img src="${current.image}" alt="${esc(current.caption || `年度高光照片 ${storyIndex}`)}"></div>` : '<span class="text-story-star">✳</span>'}<div class="story-caption"><span>这一刻，值得记住。</span><h1>${esc(current.caption || '有些美好，不用太多解释。')}</h1></div></div>`;
-  return `<section class="story-shell" style="--story-bg:${theme[1]};--story-fg:${theme[2]};--story-accent:${theme[3]}" aria-label="2026年度高光故事"><div class="story-progress" role="group" aria-label="故事页码">${Array.from({ length: total }, (_, i) => `<button type="button" aria-label="跳到第 ${i + 1} 页，共 ${total} 页" data-action="story-jump" data-index="${i}" class="${i <= storyIndex ? 'filled' : ''}" ${storyIndex === i ? 'aria-current="page"' : ''}></button>`).join('')}</div><div class="story-topbar"><span>见年 · YEAR IN VIEW</span>${storyContext === 'preview' ? '<button type="button" data-action="story-close" aria-label="关闭故事预览">关闭预览</button>' : '<a href="' + esc(location.origin + location.pathname) + '">写我的 2026</a>'}</div><div class="story-content" aria-live="polite">${content}</div><div class="story-bottom"><button type="button" data-action="story-prev" ${first ? 'disabled' : ''}>上一页</button><span>${storyIndex + 1} / ${total}</span><button type="button" data-action="${last ? 'story-replay' : 'story-next'}">${last ? '再看一次' : '下一页'}</button></div></section>`;
+const standaloneCSS=`*{box-sizing:border-box}body{margin:0;background:var(--story-bg);color:var(--story-fg);font-family:system-ui,"Microsoft YaHei",sans-serif}button{font:inherit;color:inherit;cursor:pointer;background:none;border:0}main{height:100svh;max-width:480px;margin:auto;display:flex;flex-direction:column;padding:16px 24px 0}.offline-top{font-size:10px;letter-spacing:.1em;color:var(--story-accent);padding:8px 0 15px;border-bottom:1px solid color-mix(in srgb,var(--story-fg),transparent 85%)}article{flex:1;min-height:0;overflow-y:auto;display:flex;flex-direction:column;align-items:stretch;justify-content:safe center}article>div{width:100%;flex-shrink:0}[hidden]{display:none!important}h1,p{margin:0;overflow-wrap:anywhere}h1{font-size:29px;line-height:1.7;font-weight:750;white-space:pre-wrap}.doodle-year{display:block;width:100%;height:auto}.doodle-worker{display:block;width:105px;height:auto}.story-cover{text-align:center;padding:25px 5px}.story-eyebrow{font-size:10px;letter-spacing:.1em;color:var(--story-accent);display:flex;justify-content:space-between;line-height:1.9}.story-cover>.story-eyebrow{display:block}.story-year{width:100%;margin:38px 0 35px}.story-keywords{display:flex;justify-content:center;gap:10px;flex-wrap:wrap;margin-top:20px}.story-keywords span{font-size:12px;padding:4px 12px;border:1px solid var(--story-accent);border-radius:45% 48% 43% 49% / 15% 20% 15% 19%}.story-cover-worker{margin:25px auto 12px}.story-note{font-size:13px;line-height:2;opacity:.7}.story-swipe-hint{font-size:10px;margin-top:25px;opacity:.5}.story-moment{padding:20px 0}.story-month-title{font-size:34px;font-weight:800;margin:22px 0;display:flex;align-items:center;justify-content:space-between}.story-month-title span{font-size:11px;font-weight:400;color:var(--story-accent)}.story-photo-frame{position:relative;border:1px solid var(--story-fg);padding:8px;transform:rotate(-1.2deg);margin:0 6px 34px}.story-photo-frame img{display:block;width:100%;max-height:42svh;object-fit:contain}.story-photo-worker{position:absolute;width:83px;right:-15px;bottom:-32px}.story-caption h1{font-size:22px;line-height:1.9}.text-only .story-caption h1{font-size:27px}.text-memory-art{padding:25px 0}.text-memory-art .doodle-worker{width:140px;margin:auto}.story-reflections{padding:25px 0}.story-reflections>h1{font-size:32px;margin:20px 0 25px;transform:rotate(-2deg)}.story-reflection{padding:18px 0;border-top:1px solid color-mix(in srgb,var(--story-fg),transparent 85%)}.story-reflection>span{font-size:10px;color:var(--story-accent)}.story-reflection p{font-size:16px;line-height:1.9;white-space:pre-wrap;margin-top:10px}.reflection-worker{margin:10px 0 0 auto;width:75px}.story-ending{text-align:center;padding:25px 0}.story-ending-worker{width:115px;margin:0 auto 22px}.story-ending .story-eyebrow{display:block}.story-ending h1{font-size:33px;margin:20px 0 30px}.story-ending-year{width:240px;margin:auto}.story-ending>p:last-of-type{font-size:13px;margin-top:22px}.story-export-actions{display:none}.offline-bottom{display:flex;align-items:center;justify-content:space-between;min-height:72px;border-top:1px solid color-mix(in srgb,var(--story-fg),transparent 85%);font-size:12px;flex-shrink:0}.offline-bottom button{padding:14px 8px}.offline-bottom span{font-size:10px;opacity:.6}.offline-bottom button:disabled{opacity:.3}footer{font-size:10px;opacity:.5;text-align:center;padding:0 0 15px}button:focus-visible{outline:2px solid var(--story-accent);outline-offset:2px}@media(min-width:600px){body{background:color-mix(in srgb,var(--story-bg),#888 12%)}main{background:var(--story-bg)}}@media(prefers-reduced-motion:reduce){*{scroll-behavior:auto}}`;
+function downloadPage(){
+  const s=exportStory(),pages=storyPages(s);
+  const html=`<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${esc(s.title)} · 见年</title><style>${standaloneCSS}</style></head><body style="${themeStyle(s)}"><main><div class="offline-top">见年 · MY 2026</div>${pages.map((p,i)=>`<article ${i?'hidden':''} aria-label="年度故事第 ${i+1} 页">${p}</article>`).join('')}<nav class="offline-bottom" aria-label="故事翻页"><button id="prev" type="button">上一页</button><span id="page" aria-live="polite"></span><button id="next" type="button">下一页</button></nav><footer>我的年度回顾 · 见年</footer></main><script>const pages=[...document.querySelectorAll('article')],prev=document.querySelector('#prev'),next=document.querySelector('#next');let at=0,startX;function show(n){at=Math.max(0,Math.min(pages.length-1,n));pages.forEach((p,i)=>p.hidden=i!==at);prev.disabled=at===0;next.textContent=at===pages.length-1?'再看一次':'下一页';document.querySelector('#page').textContent=(at+1)+' / '+pages.length;}prev.onclick=()=>show(at-1);next.onclick=()=>show(at===pages.length-1?0:at+1);document.addEventListener('keydown',e=>{if(e.key==='ArrowRight')show(at+1);if(e.key==='ArrowLeft')show(at-1)});document.addEventListener('touchstart',e=>startX=e.changedTouches[0].clientX,{passive:true});document.addEventListener('touchend',e=>{if(startX==null||e.target.closest('button'))return;const dx=e.changedTouches[0].clientX-startX;if(Math.abs(dx)>45)show(at+(dx<0?1:-1));startX=null;},{passive:true});show(0);</script></body></html>`;
+  cfg.download(html,'我的2026-完整年度故事.html','text/html;charset=utf-8');
 }
-function refreshStory() {
-  const host = storyContext === 'preview' ? document.querySelector('#story-dialog') : cfg.main;
-  host.innerHTML = storyMarkup();
-}
-function storyMove(delta) { storyIndex = Math.max(0, Math.min(activeStory.highlights.length + 1, storyIndex + delta)); refreshStory(); }
-export function handleStoryKeys(event) {
-  if (!storyContext || event.target.closest('input,textarea')) return;
-  if (event.key === 'ArrowRight') { event.preventDefault(); storyMove(1); }
-  if (event.key === 'ArrowLeft') { event.preventDefault(); storyMove(-1); }
-}
-export function leaveStory() {
-  storyContext = ''; activeStory = null; storyIndex = 0;
-  const modal = document.querySelector('#story-dialog'); if (modal?.open) modal.close();
-}
-async function responseJSON(response) {
-  let result; try { result = await response.json(); } catch { throw new Error('分享服务暂时没有回应，请稍后再试。'); }
-  if (!response.ok) { const error = new Error(result.error || '操作暂时没有完成，请稍后再试。'); error.status = response.status; throw error; }
-  return result;
-}
-function api(path, options = {}) {
-  return fetch(`${SHARE_API}${path}`, { ...options, signal: AbortSignal.timeout(30000) }).then(responseJSON).catch(error => {
-    if (error instanceof TypeError) throw new Error('线上分享服务暂时连接不上。照片仍在本机，可以先预览或下载独立分享网页。');
-    throw error;
-  });
-}
-export async function loadPublicStory(id) {
-  document.body.dataset.view = 'public';
-  if (!/^[a-f0-9-]{36}$/.test(id) || !SHARE_API) { publicError('这份年度故事暂时无法打开。'); return; }
-  try {
-    const response = await api(`/api/stories/${id}`); activeStory = cleanDraft(response.story); storyIndex = 0; storyContext = 'public';
-    document.title = `${activeStory.name ? `${activeStory.name}的` : ''}2026 · ${activeStory.title} | 见年`;
-    refreshStory();
-  } catch (error) { publicError(error.name === 'TimeoutError' ? '加载有点慢，请稍后再打开这份故事。' : error.message, error.status === 404 || error.status === 410); }
-}
-export async function loadTextStory(capsule) {
-  document.body.dataset.view = 'public';
-  try {
-    activeStory = await decodeTextStory(capsule); storyIndex = 0; storyContext = 'public';
-    document.title = `2026 · ${activeStory.title} | 见年`;
-    refreshStory();
-  } catch (error) { publicError(error.message, false, '请确认链接完整，或让朋友重新发送。'); }
-}
-async function createTextLink() {
-  if (!document.querySelector('#publish-consent')?.checked) throw new Error('请先确认选中的文字可以公开。');
-  const { capsule, story } = await encodeTextStory(validatedStory());
-  const url = new URL(location.origin + location.pathname); url.hash = `s=${capsule}`;
-  lastTextShare = { url: url.href, title: story.title, story };
-  document.querySelector('#dialog-content').innerHTML = `<p class="eyebrow">文字故事，已经准备好了</p><h2>你的年度高光，可以分享了。</h2><p>这个链接直接包含你选中的封面与高光文字，无需登录或上传到存储服务。照片可通过独立网页保存。</p><p class="text-link-warning">文字保存在链接里，转发后无法撤回。请确认只包含你愿意公开的内容。</p><input class="share-link-input" aria-label="文字高光公开链接" readonly value="${esc(url.href)}"><div class="share-result-actions"><button type="button" class="button primary" data-action="share-text-copy">复制分享链接</button><button type="button" class="button secondary" data-action="share-text-cover">保存二维码封面</button><a class="button secondary" href="${esc(url.href)}" target="_blank" rel="noopener">打开文字分享页</a></div>`;
-  document.querySelector('#info-dialog').showModal();
-}
-function publicError(message, missing = false, description = '') { cfg.main.innerHTML = `<div class="empty-report"><p class="eyebrow">每一段故事，都值得好好收藏</p><h1>${esc(message)}</h1><p>${description || (missing ? '链接可能已被作者撤回，或已过 90 天有效期。' : '分享服务暂时未能连接，可以稍后再试。')}</p><a class="button primary" href="${esc(location.origin + location.pathname)}">写下我的 2026</a></div>`; }
-async function publish() {
-  if (busy) return;
-  const story = validatedStory();
-  if (!document.querySelector('#publish-consent')?.checked) throw new Error('请先确认上方选中的照片与文字可以公开。');
-  if (!SHARE_API) throw new Error('线上分享服务尚未连接。可以先预览或下载独立分享网页。');
-  busy = true; const btn = document.querySelector('#publish-button'); btn.disabled = true; btn.textContent = '正在制作你的分享页…';
-  try {
-    const session = await api('/api/session', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' });
-    const token = crypto.randomUUID() + crypto.randomUUID();
-    const result = await api('/api/stories', { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${session.token}` }, body: JSON.stringify({ story, ownerToken: token }) });
-    const url = new URL(location.origin + location.pathname); url.searchParams.set('story', result.id);
-    const record = { id: result.id, token, url: url.href, title: story.title, createdAt: new Date().toISOString(), expiresAt: result.expiresAt };
-    published.unshift(record); published = published.slice(0, 30);
-    const saved = persistPublished();
-    publishedDialog(record, !saved);
-  } finally { busy = false; if (btn.isConnected) { btn.disabled = false; btn.textContent = '尝试发布照片故事'; } }
-}
-function publishedDialog(record, storageFailed = false) {
-  const content = document.querySelector('#dialog-content');
-  content.innerHTML = `<p class="eyebrow">这束光，可以出发了</p><h2>你的年度故事已发布。</h2><p>把链接发给朋友，或保存带二维码的封面图发朋友圈。</p><input class="share-link-input" aria-label="年度高光公开链接" readonly value="${esc(record.url)}"><div class="share-result-actions"><button class="button primary" data-action="share-copy" data-id="${record.id}" type="button">复制分享链接</button><button class="button secondary" data-action="share-native" data-id="${record.id}" type="button">系统分享</button><button class="button secondary" data-action="share-cover" data-id="${record.id}" type="button">保存朋友圈封面</button><a class="button secondary" href="${esc(record.url)}" target="_blank" rel="noopener">打开分享页</a></div><p class="wechat-note">在微信中打开后，可用右上角菜单分享给朋友或朋友圈；是否能直接分享由微信决定。也可以发封面图，让朋友扫码看故事。</p>${storageFailed ? '<p>当前浏览器无法保存撤回凭据。请下载下方凭据后妥善保留。</p>' : ''}<button type="button" class="text-link" data-action="share-receipt" data-id="${record.id}">下载撤回凭据</button>`;
-  document.querySelector('#info-dialog').showModal();
-}
-async function copy(value) {
-  try { await navigator.clipboard.writeText(value); cfg.notify('链接已复制，可以粘贴给朋友。'); }
-  catch { cfg.notify('请长按或选中上方链接，复制后分享。'); document.querySelector('.share-link-input')?.select(); }
-}
-function manageLinks() {
-  document.querySelector('#dialog-content').innerHTML = `<p class="eyebrow">我发布过的光</p><h2>管理我的分享链接</h2><p>撤回后，朋友将无法再打开这份故事。</p>${published.map(r => `<section class="published-record"><strong>${esc(r.title)}</strong><p>${new Date(r.createdAt).toLocaleDateString('zh-CN')} 发布 · 90 天有效</p><div><button type="button" data-action="share-open-result" data-id="${r.id}">查看与分享</button><button type="button" data-action="share-revoke" data-id="${r.id}">撤回此链接</button></div></section>`).join('') || '<p>当前设备上还没有已发布的链接。</p>'}<label class="text-link receipt-import-label">导入撤回凭据<input id="receipt-import" type="file" accept="application/json,.json" hidden></label>`;
-  document.querySelector('#info-dialog').showModal();
-  document.querySelector('#receipt-import')?.addEventListener('change', async event => {
-    try {
-      const f = event.target.files?.[0]; if (!f || f.size > 5000) throw new Error('请使用下载的撤回凭据。');
-      const r = JSON.parse(await f.text());
-      if (r.kind !== 'jiannian-revoke' || !/^[a-f0-9-]{36}$/.test(r.id) || !/^[a-f0-9-]{72}$/.test(r.token)) throw new Error('这不是有效的撤回凭据。');
-      const url = new URL(location.origin + location.pathname); url.searchParams.set('story', r.id);
-      const safe = { id: r.id, token: r.token, title: typeof r.title === 'string' ? r.title.slice(0, 30) : '我的年度高光', createdAt: typeof r.createdAt === 'string' ? r.createdAt : new Date().toISOString(), url: url.href };
-      published = [safe, ...published.filter(p => p.id !== r.id)].slice(0, 30); persistPublished(); manageLinks(); cfg.notify('凭据已导入，可以撤回对应链接。');
-    } catch (error) { showError(error); }
-  });
-}
-async function saveCover(record = null) {
-  const story = record?.story || (record ? (await api(`/api/stories/${record.id}`)).story : validatedStory()), theme = THEMES[story.theme] || THEMES.sunset;
-  const canvas = document.createElement('canvas'); canvas.width = 1080; canvas.height = 1440;
-  const c = canvas.getContext('2d'); c.fillStyle = theme[1]; c.fillRect(0, 0, 1080, 1440);
-  c.strokeStyle = theme[3] + '66'; c.strokeRect(45, 45, 990, 1350);
-  c.fillStyle = theme[3]; c.font = '24px "Microsoft YaHei",sans-serif'; c.fillText('见年  /  MY YEAR IN VIEW', 85, 115);
-  c.fillStyle = theme[2]; c.font = '235px Georgia,serif'; c.fillText('2026', 70, 365);
-  c.font = '48px "Microsoft YaHei",sans-serif';
-  let text = '', y = 467; for (const char of story.title) { if (c.measureText(text + char).width > 900) { c.fillText(text, 85, y); y += 72; text = char; } else text += char; } c.fillText(text, 85, y);
-  const photo = story.highlights.find(h => h.image)?.image;
-  if (photo) { const im = new Image(); im.src = photo; await im.decode(); const ratio = Math.max(890 / im.width, 430 / im.height); c.save(); c.beginPath(); c.rect(95, 640, 890, 430); c.clip(); c.drawImage(im, 95 + (890 - im.width * ratio) / 2, 640 + (430 - im.height * ratio) / 2, im.width * ratio, im.height * ratio); c.restore(); }
-  else { c.fillStyle = theme[3]; c.font = '190px Georgia,serif'; c.fillText('✳', 425, 935); }
-  c.fillStyle = theme[2]; c.font = '27px "Microsoft YaHei",sans-serif'; c.fillText(story.name ? `${story.name}的年度故事` : '风雨彩虹，都是我。', 85, 1175);
-  c.font = '21px "Microsoft YaHei",sans-serif'; c.fillStyle = theme[3]; c.fillText(record ? '长按识别二维码，看我的 2026' : '一些值得记住的，属于我的时刻。', 85, 1230);
-  c.fillText('一些普通却发着光的日子。', 85, 1275);
-  if (record && typeof window.qrcode === 'function') {
-    const qr = window.qrcode(0, 'M'); qr.addData(record.url); qr.make(); const count = qr.getModuleCount(); const module = Math.max(2, Math.floor(300 / (count + 8))); const side = module * (count + 8), x = 980 - side, yy = 1370 - side;
-    c.fillStyle = '#fff'; c.fillRect(x, yy, side, side); c.fillStyle = '#23352b';
-    for (let row = 0; row < count; row++) for (let col = 0; col < count; col++) if (qr.isDark(row, col)) c.fillRect(x + (col + 4) * module, yy + (row + 4) * module, module, module);
-  } else if (record) { c.fillStyle = theme[3]; c.font = '14px sans-serif'; c.fillText(record.url, 85, 1325, 900); }
-  const blob = await new Promise(resolve => canvas.toBlob(resolve, 'image/png')); if (blob) cfg.download(blob, '我的2026-朋友圈封面.png');
-}
-function downloadPage() {
-  const s = validatedStory(), th = THEMES[s.theme];
-  const html = `<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${esc(s.title)} · 见年</title><style>*{box-sizing:border-box}html{scroll-snap-type:y mandatory}body{margin:0;background:${th[1]};color:${th[2]};font-family:system-ui,"Microsoft YaHei",sans-serif}section{min-height:100svh;scroll-snap-align:start;display:flex;flex-direction:column;justify-content:center;align-items:center;padding:35px 25px;text-align:center;max-width:600px;margin:auto;position:relative}h1{font-size:33px;line-height:1.6;font-weight:500;white-space:pre-wrap}p{line-height:1.9;font-size:15px;opacity:.85;white-space:pre-wrap}small{color:${th[3]}}strong{font:110px Georgia,serif;letter-spacing:-.07em}img{width:100%;max-height:62svh;object-fit:contain;border:8px solid ${th[2]};transform:rotate(-2deg)}.star{font-size:100px;color:${th[3]}}footer{font-size:12px;margin-top:40px;opacity:.6}</style></head><body><section><small>见年 · MY YEAR IN VIEW</small><strong>2026</strong><h1>${esc(s.title)}</h1><p>${esc(s.name ? `${s.name}的年度故事` : '')}</p><p>${esc(s.note || '一些普通却发着光的日子，值得被记住。')}</p><footer>向下滑动，走进我的这一年</footer></section>${s.highlights.map((h, i) => `<section><small>MY HIGHLIGHT · ${i + 1}</small>${h.image ? `<img src="${h.image}" alt="${esc(h.caption || '我的高光照片')}">` : '<div class="star">✳</div>'}<h1>${esc(h.caption || '有些美好，不用太多解释。')}</h1></section>`).join('')}<section><div class="star">✳</div><h1>风雨彩虹，都是我。</h1><p>${esc(s.note || '谢谢所有的相遇，也谢谢一直向前的自己。')}</p><strong>2027</strong><p>下一章，慢慢写。</p><footer>我的年度高光 · 见年</footer></section></body></html>`;
-  cfg.download(html, '我的2026-高光故事.html', 'text/html;charset=utf-8');
-}
-export async function handleShareAction(action, element) {
-  try {
-    if (action === 'share-editor') { await loadDraft(); cfg.go(); }
-    else if (action === 'share-example') {
-      const photo = await fetch('./assets/story-sample.jpg').then(r => { if (!r.ok) throw new Error('示例照片暂时没有加载成功，请稍后再试。'); return r.blob(); });
-      const data = await new Promise((resolve, reject) => { const reader = new FileReader(); reader.onload = () => resolve(reader.result); reader.onerror = reject; reader.readAsDataURL(photo); });
-      activeStory = { version: 1, name: '示例小林', title: '这一年，我收集了一些光。', note: '这是一份虚构示例。普通的日子，也有值得珍藏的闪光。', theme: 'meadow', keywords: ['探索', '微光', '扎根'], highlights: [{ id: 'example-photo', caption: '把脚步放慢一点，也看见了路上的风景。', image: data }, { id: 'example-text', caption: '终于开始做一件想做很久的事。原来不用等到准备完美，才值得出发。', image: '' }] };
-      storyContext = 'preview'; storyIndex = 0; refreshStory(); document.querySelector('#story-dialog').showModal();
-    }
-    else if (action === 'share-photo') { if (!busy) document.querySelector('#photo-upload').click(); }
-    else if (action === 'share-text' || action === 'share-bright') {
-      if (busy) return; if (draft.highlights.length >= 5) throw new Error('最多保留 5 个片段，可以先移除一个。');
-      draft.highlights.push({ id: crypto.randomUUID(), image: '', caption: action === 'share-bright' ? cfg.getState().bright.text.slice(0, 100) : '' }); await persistDraft(); cfg.refresh();
-    }
-    else if (action === 'share-remove') { if (busy) return; draft.highlights = draft.highlights.filter(h => h.id !== element.dataset.id); await persistDraft(); cfg.refresh(); }
-    else if (action === 'share-up' || action === 'share-down') { const i = draft.highlights.findIndex(h => h.id === element.dataset.id), j = i + (action === 'share-up' ? -1 : 1); if (i >= 0 && j >= 0 && j < draft.highlights.length) { [draft.highlights[i], draft.highlights[j]] = [draft.highlights[j], draft.highlights[i]]; await persistDraft(); cfg.refresh(); } }
-    else if (action === 'share-theme') { draft.theme = THEMES[element.dataset.value] ? element.dataset.value : 'sunset'; await persistDraft(); cfg.refresh(); }
-    else if (action === 'share-keywords') { draft.keywords = draft.keywords.length ? [] : [...cfg.getState().weather]; await persistDraft(); cfg.refresh(); }
-    else if (action === 'share-preview') { activeStory = validatedStory(); storyContext = 'preview'; storyIndex = 0; refreshStory(); document.querySelector('#story-dialog').showModal(); }
-    else if (action === 'story-close') document.querySelector('#story-dialog').close();
-    else if (action === 'story-next') storyMove(1);
-    else if (action === 'story-prev') storyMove(-1);
-    else if (action === 'story-jump') { storyIndex = Math.max(0, Math.min(activeStory.highlights.length + 1, Number(element.dataset.index))); refreshStory(); }
-    else if (action === 'story-replay') { storyIndex = 0; refreshStory(); }
-    else if (action === 'share-publish') await publish();
-    else if (action === 'share-download') downloadPage();
-    else if (action === 'share-preview-cover') await saveCover();
-    else if (action === 'share-text-link') await createTextLink();
-    else if (action === 'share-text-copy' && lastTextShare) await copy(lastTextShare.url);
-    else if (action === 'share-text-cover' && lastTextShare) await saveCover(lastTextShare);
-    else if (action === 'share-links') manageLinks();
-    else {
-      const record = published.find(p => p.id === element.dataset.id); if (!record) return;
-      if (action === 'share-open-result') { document.querySelector('#info-dialog').close(); publishedDialog(record); }
-      else if (action === 'share-copy') await copy(record.url);
-      else if (action === 'share-native') { if (navigator.share) { try { await navigator.share({ title: `我的2026 · ${record.title}`, text: '一些普通却发着光的日子，想与你分享。', url: record.url }); } catch (e) { if (e.name !== 'AbortError') await copy(record.url); } } else await copy(record.url); }
-      else if (action === 'share-cover') await saveCover(record);
-      else if (action === 'share-receipt') cfg.download(JSON.stringify({ kind: 'jiannian-revoke', ...record }, null, 2), '见年-分享撤回凭据-请勿公开.json', 'application/json');
-      else if (action === 'share-revoke') { element.disabled = true; try { await api(`/api/stories/${record.id}`, { method: 'DELETE', headers: { Authorization: `Bearer ${record.token}` } }); published = published.filter(p => p.id !== record.id); persistPublished(); manageLinks(); cfg.notify('链接已撤回，照片与文字已从分享存储删除。'); } finally { if (element.isConnected) element.disabled = false; } }
-    }
-  } catch (error) { showError(error.name === 'TimeoutError' ? '网络有点慢，请稍后重试。照片草稿还在本机。' : error); }
+async function showExample(){const response=await fetch('./assets/story-sample.jpg');if(!response.ok)throw Error('示例暂时没有加载成功，请稍后再试。');const blob=await response.blob();const photo=await new Promise((resolve,reject)=>{const r=new FileReader();r.onload=()=>resolve(r.result);r.onerror=reject;r.readAsDataURL(blob);});const d=createAnnualDraft();d.name='示例小林';d.title='这一年，我慢慢找回自己的节奏。';d.keywords=['探索','慢慢来','有你真好'];d.months[0].caption='从一次普通的散步开始，给自己留一点时间。';d.months[3].image=photo;d.months[3].caption='和朋友走了很久。没有特别的目的地，也是一段好时光。';d.months[6].caption='第一次把想做的事做成了，虽然只有小小一步。';d.months[10].caption='忙乱过，也学会了在累的时候停下来。';d.months[11].caption='翻完这一年的照片，才发现普通日子里也藏着很多光。';d.reflections={change:'不是每件事都要立刻有结果。能继续、能休息，都是我的选择。',thanks:'谢谢愿意听我说话的人，也谢谢一直在试的自己。',next:'每周留一段不被安排的时间，去走走、看看、做一点喜欢的事。'};openStory(makeAnnualStory(d));}
+export async function handleShareAction(action,el){
+  try{
+    if(action==='share-import')document.querySelector('#story-restore').click();
+    else if(action==='share-editor'){await loadDraft();cfg.go();}
+    else if(action==='share-example')await showExample();
+    else if(action==='share-month'){activeMonth=Number(el.dataset.month);refreshEditor();}
+    else if(action==='share-next-month'){activeMonth=activeMonth===12?1:activeMonth+1;refreshEditor();}
+    else if(action==='share-photo'){if(busy)return;pendingMonth=activeMonth;document.querySelector('#photo-upload').click();}
+    else if(action==='share-clear-photo'){draft.months[activeMonth-1].image='';await persistDraft();refreshEditor();}
+    else if(action==='share-theme'){draft.theme=THEMES[el.dataset.value]?el.dataset.value:'sunset';await persistDraft();refreshEditor();}
+    else if(action==='share-word'){const word=el.dataset.value;if(draft.keywords.includes(word))draft.keywords=draft.keywords.filter(w=>w!==word);else if(draft.keywords.length<3)draft.keywords.push(word);else throw Error('最多挑 3 个词，可以先取消一个。');await persistDraft();refreshEditor();}
+    else if(action==='share-from-review'){const s=cfg.getState(),r=buildReport(s);if(!draft.keywords.length)draft.keywords=[...s.weather];if(!draft.reflections.change&&s.bright.strengths.length)draft.reflections.change='我看见了自己的'+s.bright.strengths.join('、')+'。';if(!draft.reflections.thanks)draft.reflections.thanks=s.supportNote||s.supports.join('、');if(!draft.reflections.next&&r.action)draft.reflections.next=r.action;await persistDraft();refreshEditor();cfg.notify('已带入有记录的年度词、感谢与下一步，可以逐项修改。');}
+    else if(action==='share-place-legacy'){const i=Number(el.dataset.index),month=Number(document.querySelector(`#legacy-${i}`).value);if(hasMonth(draft.months[month-1]))throw Error('这个月份已经有记录，请选一个空着的月份。');draft.months[month-1]={month,...draft.inbox[i]};draft.inbox.splice(i,1);activeMonth=month;await persistDraft();refreshEditor();}
+    else if(action==='share-generate'||action==='share-preview'){if(busy)return;await persistDraft();openStory(makeAnnualStory(draft));}
+    else if(action==='story-close')document.querySelector('#story-dialog').close();
+    else if(action==='story-next')storyMove(1);
+    else if(action==='story-prev')storyMove(-1);
+    else if(action==='story-replay'){storyIndex=0;refreshStory();}
+    else if(action==='story-jump'){storyIndex=Math.max(0,Math.min(storyPages(activeStory).length-1,Number(el.dataset.index)));refreshStory();}
+    else if(action==='share-preview-cover')await saveCover();
+    else if(action==='share-download')downloadPage();
+    else if(action==='share-long-image'){if(busy)return;busy=true;if(el)el.disabled=true;cfg.notify('正在把照片与故事拼成长图…');try{await saveLongImage();}finally{busy=false;if(el?.isConnected)el.disabled=false;}}
+    else if(action==='share-backup'){await persistDraft();cfg.download(JSON.stringify(draft),'见年-2026-年度故事草稿.json','application/json');}
+  }catch(error){cfg.notify(error?.message||'这次没能完成，草稿还在本机。');}
 }

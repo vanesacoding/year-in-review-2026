@@ -1,3 +1,4 @@
+import { drawYear, drawWorker } from './doodles.mjs';
 import { STORAGE_KEY, createState, normalizeState, exampleState, hasInput, buildReport, reportText } from './core.mjs';
 import { renderHome, renderStep, renderReport, esc } from './views.mjs';
 import { initShare, renderShareEditor, handleShareAction, handleShareInput, loadPublicStory, loadTextStory, handleStoryKeys, leaveStory } from './share.mjs';
@@ -23,7 +24,7 @@ function save() {
   document.querySelector('#save-state').textContent = storageOK ? '已自动保存在本机' : '请及时下载备份';
 }
 function render(focus = true) {
-  main.innerHTML = route === 'home' ? renderHome(state) : route === 'review' ? renderStep(state, state.step) : route === 'report' ? renderReport(state, sample) : route === 'share' ? renderShareEditor() : '<div class="loading-state">正在打开这一年的高光…</div>';
+  main.innerHTML = route === 'home' ? renderHome(state) : route === 'review' ? renderStep(state, state.step) : route === 'report' ? renderReport(state, sample) : route === 'share' ? renderShareEditor() : '<div class="loading-state">正在打开这一年的故事…</div>';
   document.body.dataset.view = route;
   if (focus) main.querySelector('[data-page-title]')?.focus({ preventScroll: true });
 }
@@ -51,9 +52,8 @@ export function download(content, filename, type = 'text/plain;charset=utf-8') {
   const a = document.createElement('a'); a.href = url; a.download = filename; document.body.append(a); a.click(); a.remove();
   setTimeout(() => URL.revokeObjectURL(url), 2000);
 }
-function info(kind) {
-  const content = document.querySelector('#dialog-content');
-  content.innerHTML = kind === 'privacy' ? `<p class="eyebrow">你的生活，由你掌握</p><h2>回顾默认留在本机。</h2><p>你的评分、经历和反思只保存在当前浏览器，不会上传。无需注册，也没有广告或行为追踪。</p><p>照片在编辑时也保存在本机。只有在高光编辑器里确认并点击「尝试发布照片故事」后，选中的照片和文字才会上传。文字故事则直接保存在分享链接中，任何拿到链接的人都能查看，转发后无法撤回。</p><p>你可以在发布的设备上撤回高光链接。清除浏览器数据或更换设备会失去本地草稿和撤回凭据，请保留备份。</p>` : `<p class="eyebrow">关于见年</p><h2>给每一种生活，留一页。</h2><p>灵感来自「人生平衡轮」与年度反思：从感受、生活领域、具体经历，走到下一步行动。</p><p>我们把长问卷缩成四步，不算总分、不做人群排名，也不根据一次选择判断你的性格。</p><p>报告通过确定的本地规则整理，观察会展示依据；建议可以修改或放下。你可以不同意任何一种解读。</p><p>2026 还没结束也没关系。生活在继续，这份回顾也可以继续更新。</p>`;
+function info() {
+  document.querySelector('#dialog-content').innerHTML = '<p class="eyebrow">你的记录，由你掌握</p><h2>照片和故事，留在本机。</h2><p>评分、经历、照片和年度故事只在当前浏览器保存与处理。生成长图或网页时，也不会上传到服务器。</p><p>你可以保存图片、下载离线网页，或备份草稿。清除浏览器数据、更换设备后，本机记录无法自动找回。</p>';
   document.querySelector('#info-dialog').showModal();
 }
 
@@ -61,30 +61,29 @@ async function exportCard() {
   const r = buildReport(state), canvas = document.createElement('canvas');
   canvas.width = 1080; canvas.height = 1440;
   const c = canvas.getContext('2d');
-  c.fillStyle = '#f5f0e2'; c.fillRect(0, 0, 1080, 1440);
-  c.strokeStyle = '#d6d5bd'; c.lineWidth = 2; c.strokeRect(46, 46, 988, 1348);
-  c.fillStyle = '#839073'; c.font = '22px "Microsoft YaHei", sans-serif'; c.fillText('见年  /  THE YEAR, THROUGH MY EYES', 85, 117);
-  c.fillStyle = '#40513d'; c.font = '270px Georgia, serif'; c.fillText('2026', 68, 405);
-  c.fillStyle = '#cc6842'; c.beginPath(); c.arc(940, 386, 17, 0, Math.PI * 2); c.fill();
-  c.fillStyle = '#364735'; c.font = '54px "Microsoft YaHei", sans-serif';
+  c.fillStyle = '#fff'; c.fillRect(0, 0, 1080, 1440);
+  c.fillStyle = '#798468'; c.font = '22px "Microsoft YaHei", sans-serif'; c.fillText('见年  /  THE YEAR, THROUGH MY EYES', 85, 110);
+  drawYear(c, 76, 177, 893);
+  c.fillStyle = '#272b22'; c.font = 'bold 48px "Microsoft YaHei", sans-serif';
   const wrap = (str, x, y, max, lineHeight, lines = 8) => {
     let line = '', n = 0;
-    for (const char of str) {
+    for (const char of str.replace(/\s+/g, ' ')) {
       if (c.measureText(line + char).width > max) { c.fillText(line, x, y); line = char; y += lineHeight; if (++n >= lines - 1) break; }
       else line += char;
     }
     if (line) c.fillText(line, x, y);
     return y;
   };
-  wrap(r.title, 86, 525, 890, 86, 2);
-  c.font = '30px "Microsoft YaHei", sans-serif'; c.fillStyle = '#a46c45'; c.fillText(r.keywords.join('   /   ') || '风雨彩虹，都是我。', 87, 710);
-  c.fillStyle = '#e1e6d4'; c.fillRect(86, 786, 908, 330);
-  c.fillStyle = '#7c8c68'; c.font = '22px "Microsoft YaHei", sans-serif'; c.fillText('带给 2027 的一小步', 120, 840);
-  c.fillStyle = '#43563b'; c.font = '34px "Microsoft YaHei", sans-serif';
-  wrap(r.action || '给真正重要的事，留一点空间。', 120, 917, 830, 58, 3);
-  c.font = '22px "Microsoft YaHei", sans-serif'; c.fillStyle = '#8e967f'; c.fillText('每一步，都算数。', 87, 1240);
-  c.fillText('我的年度回顾 · 见年', 87, 1300);
-  if (sample) { c.fillStyle = '#b7774e'; c.fillText('虚构示例', 850, 1300); }
+  wrap(r.title, 86, 565, 890, 80, 2);
+  c.font = '28px "Microsoft YaHei", sans-serif'; c.fillStyle = '#6a8050'; c.fillText(r.keywords.join('   /   ') || '风雨彩虹，都是我。', 87, 750);
+  c.fillStyle = '#edf3e3'; c.fillRect(86, 817, 908, 318);
+  c.fillStyle = '#73885a'; c.font = '22px "Microsoft YaHei", sans-serif'; c.fillText('带给 2027 的一小步', 120, 871);
+  c.fillStyle = '#36432b'; c.font = '34px "Microsoft YaHei", sans-serif';
+  wrap(r.action || '给真正重要的事，留一点空间。', 120, 946, 830, 58, 3);
+  drawWorker(c, 835, 1165, 140, 'grow');
+  c.font = '24px "Microsoft YaHei", sans-serif'; c.fillStyle = '#7f8a70'; c.fillText('每一步，都算数。', 87, 1255);
+  c.font = '22px "Microsoft YaHei", sans-serif'; c.fillText('我的年度回顾 · 见年', 87, 1320);
+  if (sample) { c.fillStyle = '#8b957e'; c.fillText('虚构示例', 850, 1360); }
   const blob = await new Promise(resolve => canvas.toBlob(resolve, 'image/png'));
   if (blob) download(blob, `见年-2026${sample ? '-示例' : ''}.png`);
 }
@@ -118,11 +117,11 @@ document.addEventListener('click', async event => {
   else if (action === 'energy') { const n = Number(element.dataset.value); state.energy = state.energy === n ? null : n; save(); refresh(element.dataset.focuskey); }
   else if (action === 'score' || action === 'importance') { state.ratings[element.dataset.domain][action === 'score' ? 'satisfaction' : 'importance'] = Number(element.dataset.value); save(); refresh(element.dataset.focuskey); }
   else if (action === 'exclude') { const id = element.dataset.domain; state.ratings[id].excluded = !state.ratings[id].excluded; if (state.ratings[id].excluded && state.focus === id) { state.focus = ''; state.action = ''; } save(); refresh(element.dataset.focuskey); }
-  else if (action === 'privacy' || action === 'method') info(action);
+  else if (action === 'privacy') info(action);
   else if (action === 'close-dialog') document.querySelector('#info-dialog').close();
   else if (action === 'reset') document.querySelector('#reset-dialog').showModal();
   else if (action === 'cancel-reset') document.querySelector('#reset-dialog').close();
-  else if (action === 'confirm-reset') { state = createState(); ownState = state; sample = false; save(); document.querySelector('#reset-dialog').close(); navigate('review', 1); notify('已经翻到新的一页。高光草稿与已发布链接可在分享编辑器里管理。'); }
+  else if (action === 'confirm-reset') { state = createState(); ownState = state; sample = false; save(); document.querySelector('#reset-dialog').close(); navigate('review', 1); notify('已经翻到新的一页。年度故事草稿可以在故事编辑器里继续整理。'); }
   else if (action === 'backup') download(JSON.stringify(state, null, 2), `见年-2026-记录${sample ? '-示例' : ''}.json`, 'application/json');
   else if (action === 'download-text') download(reportText(state, sample), `见年-2026-回顾${sample ? '-示例' : ''}.txt`);
   else if (action === 'download-card') { try { await exportCard(); } catch { notify('卡片暂时没能生成，可以先下载文字回顾。'); } }
