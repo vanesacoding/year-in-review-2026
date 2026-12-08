@@ -1,4 +1,6 @@
+import { isMiniTool } from './platform.mjs';
 import { buildReport } from './core.mjs';
+import { archiveFacts } from './archive-data.mjs';
 import { drawYear, drawWorker } from './doodles.mjs';
 
 export const REVIEW_ENTRY = 'https://vanesacoding.github.io/year-in-review-2026/#review/1';
@@ -8,6 +10,11 @@ const excerpt = (value, max) => {
   return [...text].length > max ? clean(text, max - 1) + '…' : text;
 };
 export function reviewEntryUrl(href = REVIEW_ENTRY) {
+  if(isMiniTool()){
+    const published=typeof __PUBLISHED_TOOL_ENTRY__==='string'?__PUBLISHED_TOOL_ENTRY__:'';
+    try{const entry=new URL(published);if(entry.protocol==='https:'&&!entry.username&&!entry.password)return entry.href;}catch{}
+    return REVIEW_ENTRY;
+  }
   try {
     const url = new URL(href);
     if (!['https:', 'http:'].includes(url.protocol) || ['localhost', '127.0.0.1', '[::1]'].includes(url.hostname)) return REVIEW_ENTRY;
@@ -22,6 +29,7 @@ export function createCardDraft(state) {
   if (s.bright.text.trim()) memory = s.bright.text;
   else if (s.bright.strengths.length) { memory = `我看见了自己的${s.bright.strengths.join('、')}。`; memoryLabel = '这一年，我认出的力量'; }
   else if (s.rain.lessons.length) { memory = `我想带走：${s.rain.lessons.join('、')}。`; memoryLabel = '从这一年带走的体会'; }
+  else {const moment=archiveFacts(s,true).moments.find(m=>m.text.trim()&&m.tag!=='没那么容易');if(moment)memory=moment.text;}
   return { title: excerpt(r.title, 36), memory: excerpt(memory, 80), memoryLabel, next: excerpt(r.action, 70), nextLabel: r.actionIsSuggested ? '给明年的一个小建议' : '带给 2027 的一小步', nextEdited: false, includeMemory: !!memory, includeNext: !!r.action };
 }
 export function cardContent(state, draft = createCardDraft(state)) {

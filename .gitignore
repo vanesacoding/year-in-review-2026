@@ -3,3 +3,7 @@ node_modules/
 .qa/
 *.log
 mobile-preview.html
+.codex/
+output/
+minitool-dist/
+minitool-preview.html

@@ -1,3 +1,4 @@
+import { emptyArchive, normalizeArchive, hasArchiveInput, archiveFacts, exampleArchive } from './archive-data.mjs';
 export const YEAR = 2026;
 export const STORAGE_KEY = 'jiannian-2026-v1';
 export const DOMAINS = [
@@ -24,7 +25,7 @@ const numeric = (value, min, max) => Number.isInteger(value) && value >= min && 
 
 export function createState() {
   return {
-    schemaVersion: 1, year: YEAR, step: 1, updatedAt: '', weather: [], energy: null,
+    schemaVersion: 1, year: YEAR, step: 1, updatedAt: '', weather: [], energy: null, archive: emptyArchive(),
     ratings: Object.fromEntries(DOMAINS.map(d => [d.id, { satisfaction: null, importance: null, excluded: false, label: '' }])),
     reading: '',
     bright: { text: '', domain: '', strengths: [] },
@@ -38,6 +39,7 @@ export function normalizeState(raw) {
   const s = createState();
   s.step = numeric(raw.step, 1, 4) || 1;
   s.updatedAt = text(raw.updatedAt, 40);
+  s.archive = normalizeArchive(raw.archive);
   s.weather = options(raw.weather, WEATHER, 3);
   s.energy = numeric(raw.energy, 1, 3);
   for (const d of DOMAINS) {
@@ -67,7 +69,7 @@ export function candidates(s) {
     .sort((a, b) => b.priority - a.priority || b.importance - a.importance);
 }
 export function hasInput(s) {
-  return !!(s.weather.length || s.energy || scoredDomains(s).length || s.bright.text.trim() || s.bright.strengths.length || s.rain.text.trim() || s.rain.lessons.length || s.supports.length || s.supportNote.trim() || s.focus || s.title.trim() || s.action.trim() || s.tone || s.control || s.reading);
+  return !!(hasArchiveInput(s.archive) || s.weather.length || s.energy || scoredDomains(s).length || s.bright.text.trim() || s.bright.strengths.length || s.rain.text.trim() || s.rain.lessons.length || s.supports.length || s.supportNote.trim() || s.focus || s.title.trim() || s.action.trim() || s.tone || s.control || s.reading);
 }
 
 const ACTIONS = {
@@ -90,6 +92,7 @@ export function actionOptions(s, id) {
 
 export function buildReport(raw) {
   const s = normalizeState(raw);
+  const facts = archiveFacts(s);
   const ranked = candidates(s);
   const chosen = s.focus && !s.ratings[s.focus].excluded ? s.focus : '';
   const focus = chosen || ranked[0]?.id || '';
@@ -112,14 +115,21 @@ export function buildReport(raw) {
 
   if (s.supports.length || s.supportNote.trim()) insights.push({ label: '你提到的支持', title: '有些力量，可以继续同行', evidence: [s.supports.join('、'), s.supportNote.trim()].filter(Boolean).join('；'), body: '可以具体想一想：哪一种支持让事情变得容易了一点？明年需要时，给对方一个明确、可回应的小请求。' });
   else if (s.rain.lessons.length) insights.push({ label: '从风雨里带走', title: s.rain.lessons[0], evidence: `你选出的体会：${s.rain.lessons.join('、')}${s.rain.text.trim() ? `；对应的片段：${s.rain.text.trim()}` : ''}。`, body: '这是一份仍可修改的体会。下次遇到类似情况时，看看它是否仍然适合，而不必把一次经历当作永远的结论。' });
-  const title = s.title.trim() || (s.tone ? `${s.tone}，是下一章的方向` : s.weather.includes('微光') ? '风雨之间，也有自己的光' : s.weather.includes('重启') ? '这一年，我又开始了一次' : '每一步，都算数');
+  if(facts.changes.length) insights.unshift({label:'你已经改变的想法',title:'把这次发现，再用到一个小场景里',evidence:`以前：${facts.changes[0].before} 现在：${facts.changes[0].after}`,body:`你写下了「${facts.changes[0].after}」。这周找一次能试试这个想法的小机会，做完只记一句：它有没有帮到我？`});
+  else if(facts.firsts.length) insights.unshift({label:'你迈出的第一步',title:'给这件第一次，安排一个第二次',evidence:facts.firsts[0].text,body:'从你记录的这件事里，挑一个愿意再做一次的部分。先约一个时间，沿用上次有用的准备方式。'});
+  const title = s.title.trim() || (facts.firsts.length ? `这一年，我解锁了 ${facts.firsts.length} 个第一次` : s.tone ? `${s.tone}，是下一章的方向` : s.weather.includes('微光') ? '风雨之间，也有自己的光' : s.weather.includes('重启') ? '这一年，我又开始了一次' : '每一步，都算数');
   const action = s.action.trim() || actionOptions(s, focus)[0] || '';
-  return { state: s, empty: !hasInput(s), title, keywords: s.weather, focus, focusName: focus ? domainName(s, focus) : '', focusSource: chosen ? 'chosen' : focus ? 'suggested' : 'none', ranked, tension, insights: insights.slice(0, 3), action, actionIsSuggested: !s.action.trim(), trigger: s.trigger || '这周选一个方便的时段', scoredCount: scoredDomains(s).length, completeCount: completeDomains(s).length, missing: DOMAINS.filter(d => !s.ratings[d.id].excluded && (s.ratings[d.id].satisfaction === null || s.ratings[d.id].importance === null)).map(d => domainName(s, d.id)) };
+  return { state: s, facts, empty: !hasInput(s), title, keywords: s.weather, focus, focusName: focus ? domainName(s, focus) : '', focusSource: chosen ? 'chosen' : focus ? 'suggested' : 'none', ranked, tension, insights: insights.slice(0, 3), action, actionIsSuggested: !s.action.trim(), trigger: s.trigger || '这周选一个方便的时段', scoredCount: scoredDomains(s).length, completeCount: completeDomains(s).length, missing: DOMAINS.filter(d => !s.ratings[d.id].excluded && (s.ratings[d.id].satisfaction === null || s.ratings[d.id].importance === null)).map(d => domainName(s, d.id)) };
 }
 
 export function reportText(s, sample = false) {
   const r = buildReport(s);
   const lines = [`见年 · 我的 ${YEAR} 年度回顾${sample ? '（示例）' : ''}`, r.title, '', `年度关键词：${r.keywords.join(' / ') || '尚未选择'}`, `记录时间：${s.updatedAt || '尚未记录'}`, '', '我的生活地图（满意度 0–10；重要程度 1–3）'];
+  lines.push('', '我的年度存档');
+  for (const m of r.facts.moments) lines.push(`${m.month ? m.month+'月' : '这一年'} · ${m.tag}：${m.text || '一张想留下的照片'}`);
+  for (const n of r.facts.numbers) lines.push(`${n.name}：${n.headline}；${n.conversion}（${n.formula}）`);
+  for (const p of r.facts.changes) lines.push(`以前我以为：${p.before}`, `现在我发现：${p.after}`);
+  lines.push(`2027三个词：${r.facts.nextWords.join('、') || '未填写'}`, '');
   for (const d of DOMAINS) {
     const rating = s.ratings[d.id];
     lines.push(`${domainName(s, d.id)}：${rating.excluded ? '暂不适用' : `满意度 ${rating.satisfaction ?? '未评分'}；重要程度 ${rating.importance ?? '未选择'}`}`);
@@ -132,6 +142,7 @@ export function reportText(s, sample = false) {
 
 export function exampleState() {
   const s = createState();
+  s.archive = exampleArchive();
   s.step = 4; s.weather = ['奔忙', '转折', '微光']; s.energy = 1;
   [[4, 3], [7, 3], [8, 3], [6, 2], [7, 2], [3, 3]].forEach(([satisfaction, importance], i) => { s.ratings[DOMAINS[i].id] = { satisfaction, importance, excluded: false, label: '' }; });
   s.reading = READINGS[1];

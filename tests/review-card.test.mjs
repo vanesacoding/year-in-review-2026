@@ -11,7 +11,7 @@ test('the primary journey stays the four-step review and ends with a card from t
   for(const label of ['给这一年定调','看见生活的全貌','捡起两个片段','给明年一小步'])assert.ok(home.includes(label));
   assert.doesNotMatch(home,/data-action="share-editor"|十二个月/);
   assert.ok(report.includes('这一年的生活地图'));assert.ok(report.includes('这条观察依据什么'));
-  assert.match(report,/data-action="card"[^>]*>生成我的朋友圈年度图/);
+  assert.match(report,/data-action="card"[^>]*>生成我的分享存档/);
   assert.doesNotMatch(report,/data-action="share-editor"/);
 });
 test('the social card uses the actual report and excludes private scores, rain text and support names',()=>{

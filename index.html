@@ -2,7 +2,7 @@
 <html lang="zh-CN">
 <head>
   <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="theme-color" content="#ffffff">
   <meta name="description" content="用几个选择、两段记忆，好好回看你的2026。看见生活的全貌、自己的力量，以及2027年值得迈出的一小步。免费，无需登录，记录保存在本机。">
   <title>见年 · 好好回看你的2026</title>
@@ -11,6 +11,7 @@
   <link rel="stylesheet" href="./share.css">
   <link rel="stylesheet" href="./heytea.css">
   <link rel="stylesheet" href="./card.css">
+  <link rel="stylesheet" href="./archive.css">
   <script src="./vendor/qrcode.js" defer></script>
   <script type="module" src="./app.mjs"></script>
 </head>
@@ -20,7 +21,7 @@
     <a class="brand" href="#" aria-label="见年，回到首页"><span class="brand-mark" aria-hidden="true">见</span><span>见年<span class="brand-en">YEAR IN VIEW</span></span></a>
     <div class="header-right"><span class="edition">2026 年度回顾</span><button class="privacy-button" type="button" data-action="privacy"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="10" width="14" height="11" rx="3"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/></svg><span id="save-state">记录留在本机</span></button></div>
   </header>
-  <main id="main" tabindex="-1"></main>
+  <main id="main" tabindex="-1"><section class="startup-shell"><p>见年 · 我的 2026 年度存档</p><h1>这一年，<br>值得认真收藏。</h1><p>从照片与真事开始，回看自己的变化，<br>带走年度分享图和给明年的一小步。</p><p role="status">正在打开本机存档…<br>若长时间没有就绪，请退出后重新打开。</p></section></main>
   <footer class="site-footer"><span>给每一种努力生活的方式，留一页。</span><span class="footer-year">2026 → 2027</span></footer>
   <div id="toast" class="toast" role="status" aria-live="polite"></div>
   <dialog id="info-dialog" class="info-dialog"><div id="dialog-content"></div><button class="button primary dialog-close" data-action="close-dialog" type="button">知道了</button></dialog>
