@@ -10,6 +10,8 @@
   <link rel="stylesheet" href="./styles.css">
   <link rel="stylesheet" href="./share.css">
   <link rel="stylesheet" href="./heytea.css">
+  <link rel="stylesheet" href="./card.css">
+  <script src="./vendor/qrcode.js" defer></script>
   <script type="module" src="./app.mjs"></script>
 </head>
 <body>
@@ -22,7 +24,7 @@
   <footer class="site-footer"><span>给每一种努力生活的方式，留一页。</span><span class="footer-year">2026 → 2027</span></footer>
   <div id="toast" class="toast" role="status" aria-live="polite"></div>
   <dialog id="info-dialog" class="info-dialog"><div id="dialog-content"></div><button class="button primary dialog-close" data-action="close-dialog" type="button">知道了</button></dialog>
-  <dialog id="reset-dialog" class="info-dialog"><p class="eyebrow">重新开始</p><h2>为新的一页腾出位置？</h2><p>这会清除当前浏览器里回顾的评分与文字。年度故事草稿会保留，可以在故事编辑器里继续整理。</p><div class="dialog-actions"><button type="button" class="button secondary" data-action="cancel-reset">保留记录</button><button type="button" class="button danger" data-action="confirm-reset">清空回顾并重新开始</button></div></dialog>
+  <dialog id="reset-dialog" class="info-dialog"><p class="eyebrow">重新开始</p><h2>为新的一页腾出位置？</h2><p>这会清除当前浏览器里回顾的评分与文字。旧版照片草稿会保留在本机。</p><div class="dialog-actions"><button type="button" class="button secondary" data-action="cancel-reset">保留记录</button><button type="button" class="button danger" data-action="confirm-reset">清空回顾并重新开始</button></div></dialog>
   <input type="file" id="import-file" accept=".json,application/json" hidden>
   <noscript><div class="noscript">这份交互回顾需要启用 JavaScript。你的记录只会保存在当前浏览器。</div></noscript>
 </body>

@@ -1,7 +1,7 @@
-import { drawYear, drawWorker } from './doodles.mjs';
+import { createCardDraft, renderReviewCard, renderEntryQr, reviewEntryUrl } from './review-card.mjs';
 import { STORAGE_KEY, createState, normalizeState, exampleState, hasInput, buildReport, reportText } from './core.mjs';
-import { renderHome, renderStep, renderReport, esc } from './views.mjs';
-import { initShare, renderShareEditor, handleShareAction, handleShareInput, loadPublicStory, loadTextStory, handleStoryKeys, leaveStory } from './share.mjs';
+import { renderHome, renderStep, renderReport, renderCardPage, esc } from './views.mjs';
+import { initShare, handleShareAction, handleShareInput, loadPublicStory, loadTextStory, handleStoryKeys, leaveStory } from './share.mjs';
 
 const main = document.querySelector('#main');
 let state = createState(), route = 'home', sample = false, storageOK = true, toastTimer;
@@ -10,6 +10,8 @@ try {
   if (saved) state = normalizeState(JSON.parse(saved));
 } catch { storageOK = false; }
 let ownState = state;
+let cardDraft, cardSource='', cardPreviewUrl, cardRevision=0, cardTimer;
+function ensureCardDraft(){ const key=JSON.stringify({state,sample}); if(key!==cardSource){cardDraft=createCardDraft(state);cardSource=key;} return cardDraft; }
 
 export function notify(message) {
   const el = document.querySelector('#toast');
@@ -24,8 +26,9 @@ function save() {
   document.querySelector('#save-state').textContent = storageOK ? '已自动保存在本机' : '请及时下载备份';
 }
 function render(focus = true) {
-  main.innerHTML = route === 'home' ? renderHome(state) : route === 'review' ? renderStep(state, state.step) : route === 'report' ? renderReport(state, sample) : route === 'share' ? renderShareEditor() : '<div class="loading-state">正在打开这一年的故事…</div>';
+  main.innerHTML = route === 'home' ? renderHome(state) : route === 'review' ? renderStep(state, state.step) : route === 'report' ? renderReport(state, sample) : route === 'card' ? renderCardPage(state, sample, ensureCardDraft()) : '<div class="loading-state">正在打开这一年的故事…</div>';
   document.body.dataset.view = route;
+  if(route==='card')updateCardPreview();
   if (focus) main.querySelector('[data-page-title]')?.focus({ preventScroll: true });
 }
 function refresh(key) {
@@ -38,7 +41,7 @@ function navigate(next, step, push = true) {
   leaveStory();
   route = next;
   if (step) { state.step = Math.max(1, Math.min(4, Number(step))); if (!sample) save(); }
-  if (push) history.pushState(null, '', `#${sample && next === 'report' ? 'example' : next === 'review' ? `review/${state.step}` : next}`);
+  if (push) history.pushState(null, '', `#${sample && next === 'report' ? 'example' : sample && next === 'card' ? 'card-example' : next === 'review' ? `review/${state.step}` : next}`);
   render(); window.scrollTo({ top: 0, behavior: 'instant' });
 }
 function restoreOwn() { sample = false; state = ownState; }
@@ -57,35 +60,25 @@ function info() {
   document.querySelector('#info-dialog').showModal();
 }
 
-async function exportCard() {
-  const r = buildReport(state), canvas = document.createElement('canvas');
-  canvas.width = 1080; canvas.height = 1440;
-  const c = canvas.getContext('2d');
-  c.fillStyle = '#fff'; c.fillRect(0, 0, 1080, 1440);
-  c.fillStyle = '#798468'; c.font = '22px "Microsoft YaHei", sans-serif'; c.fillText('见年  /  THE YEAR, THROUGH MY EYES', 85, 110);
-  drawYear(c, 76, 177, 893);
-  c.fillStyle = '#272b22'; c.font = 'bold 48px "Microsoft YaHei", sans-serif';
-  const wrap = (str, x, y, max, lineHeight, lines = 8) => {
-    let line = '', n = 0;
-    for (const char of str.replace(/\s+/g, ' ')) {
-      if (c.measureText(line + char).width > max) { c.fillText(line, x, y); line = char; y += lineHeight; if (++n >= lines - 1) break; }
-      else line += char;
-    }
-    if (line) c.fillText(line, x, y);
-    return y;
-  };
-  wrap(r.title, 86, 565, 890, 80, 2);
-  c.font = '28px "Microsoft YaHei", sans-serif'; c.fillStyle = '#6a8050'; c.fillText(r.keywords.join('   /   ') || '风雨彩虹，都是我。', 87, 750);
-  c.fillStyle = '#edf3e3'; c.fillRect(86, 817, 908, 318);
-  c.fillStyle = '#73885a'; c.font = '22px "Microsoft YaHei", sans-serif'; c.fillText('带给 2027 的一小步', 120, 871);
-  c.fillStyle = '#36432b'; c.font = '34px "Microsoft YaHei", sans-serif';
-  wrap(r.action || '给真正重要的事，留一点空间。', 120, 946, 830, 58, 3);
-  drawWorker(c, 835, 1165, 140, 'grow');
-  c.font = '24px "Microsoft YaHei", sans-serif'; c.fillStyle = '#7f8a70'; c.fillText('每一步，都算数。', 87, 1255);
-  c.font = '22px "Microsoft YaHei", sans-serif'; c.fillText('我的年度回顾 · 见年', 87, 1320);
-  if (sample) { c.fillStyle = '#8b957e'; c.fillText('虚构示例', 850, 1360); }
-  const blob = await new Promise(resolve => canvas.toBlob(resolve, 'image/png'));
-  if (blob) download(blob, `见年-2026${sample ? '-示例' : ''}.png`);
+async function updateCardPreview(){
+  clearTimeout(cardTimer); const revision=++cardRevision;
+  const image=document.querySelector('#review-card-preview'); if(!image)return;
+  const frame=image.closest('.card-preview-frame'),status=document.querySelector('.card-preview-status');
+  frame.setAttribute('aria-busy','true'); if(status)status.textContent='正在生成年度图…';
+  try{
+    const blob=await renderReviewCard(state,ensureCardDraft(),{entryUrl:reviewEntryUrl(location.href),sample});
+    if(revision!==cardRevision||!image.isConnected)return;
+    const old=cardPreviewUrl;cardPreviewUrl=URL.createObjectURL(blob);image.src=cardPreviewUrl;image.hidden=false;
+    frame.querySelector('.card-preview-placeholder').hidden=true;
+    if(status)status.textContent='已根据你的回顾生成 · 1080 × 1440';
+    if(old)URL.revokeObjectURL(old);
+  }catch(error){if(revision===cardRevision&&status)status.textContent=error.message;}
+  finally{if(revision===cardRevision)frame.setAttribute('aria-busy','false');}
+}
+async function exportCard(){
+  const blob=await renderReviewCard(state,ensureCardDraft(),{entryUrl:reviewEntryUrl(location.href),sample});
+  download(blob,`见年-2026-朋友圈年度图${sample?'-示例':''}.png`);
+  notify('年度图已生成，保存到相册后即可发朋友圈。');
 }
 
 document.addEventListener('click', async event => {
@@ -96,7 +89,7 @@ document.addEventListener('click', async event => {
   }
   const action = element.dataset.action;
   if (action.startsWith('share-') || action.startsWith('story-')) { await handleShareAction(action, element); return; }
-  if (action === 'start') { restoreOwn(); navigate('review', state.step); }
+  if (action === 'start') { restoreOwn(); navigate('review', hasInput(state) ? state.step : 1); }
   else if (action === 'home') { restoreOwn(); navigate('home'); }
   else if (action === 'example') { if (!sample) ownState = state; state = exampleState(); sample = true; navigate('report'); }
   else if (action === 'next') navigate('review', state.step + 1);
@@ -121,14 +114,25 @@ document.addEventListener('click', async event => {
   else if (action === 'close-dialog') document.querySelector('#info-dialog').close();
   else if (action === 'reset') document.querySelector('#reset-dialog').showModal();
   else if (action === 'cancel-reset') document.querySelector('#reset-dialog').close();
-  else if (action === 'confirm-reset') { state = createState(); ownState = state; sample = false; save(); document.querySelector('#reset-dialog').close(); navigate('review', 1); notify('已经翻到新的一页。年度故事草稿可以在故事编辑器里继续整理。'); }
+  else if (action === 'confirm-reset') { state = createState(); ownState = state; sample = false; save(); document.querySelector('#reset-dialog').close(); navigate('review', 1); notify('已经翻到新的一页。旧版照片草稿仍保存在本机。'); }
   else if (action === 'backup') download(JSON.stringify(state, null, 2), `见年-2026-记录${sample ? '-示例' : ''}.json`, 'application/json');
   else if (action === 'download-text') download(reportText(state, sample), `见年-2026-回顾${sample ? '-示例' : ''}.txt`);
-  else if (action === 'download-card') { try { await exportCard(); } catch { notify('卡片暂时没能生成，可以先下载文字回顾。'); } }
+  else if (action === 'card' || action === 'download-card') navigate('card');
+  else if (action === 'back-report') navigate('report');
+  else if (action === 'save-card' || action === 'save-entry-qr') { element.disabled=true; try { if(action==='save-card')await exportCard();else download(await renderEntryQr(reviewEntryUrl(location.href)),'见年-年度回顾入口二维码.png'); } catch(error){notify(error.message);} finally{element.disabled=false;} }
+  else if (action === 'reset-card-copy') {cardDraft=createCardDraft(state);render(false);}
+  else if (action === 'copy-review-entry') { const url=reviewEntryUrl(location.href);try{await navigator.clipboard.writeText(url);notify('回顾入口已复制，朋友打开后就能开始。');}catch{document.querySelector('#dialog-content').innerHTML=`<h2>回顾入口</h2><p>朋友打开这个链接，即可开始自己的回顾。</p><input type="text" readonly aria-label="回顾入口链接" value="${esc(url)}">`;document.querySelector('#info-dialog').showModal();} }
   else if (action === 'print') window.print();
   else if (action === 'import') document.querySelector('#import-file').click();
 });
 document.addEventListener('input', event => {
+  const cardField=event.target.dataset.cardField;
+  if(cardField&&['title','memory','next','includeMemory','includeNext'].includes(cardField)){
+    ensureCardDraft()[cardField]=event.target.type==='checkbox'?event.target.checked:event.target.value;
+    if(cardField==='next')cardDraft.nextEdited=true;
+    if(cardField==='includeMemory'||cardField==='includeNext'){const target=cardField==='includeMemory'?'memory':'next';const field=main.querySelector('[data-card-field="'+target+'"]');if(field)field.disabled=!event.target.checked;}
+    clearTimeout(cardTimer);cardTimer=setTimeout(updateCardPreview,180);return;
+  }
   const field = event.target.dataset.input;
   if (field) { setField(field, event.target.value); save(); }
   handleShareInput(event);
@@ -147,17 +151,18 @@ document.querySelector('#import-file').addEventListener('change', async event =>
   } catch (error) { notify(error instanceof SyntaxError ? '文件格式不正确，请选择见年导出的 JSON 备份。' : error.message); }
   finally { event.target.value = ''; }
 });
-initShare({ main, notify, download, go: () => navigate('share'), refresh: () => render(false), getState: () => ownState });
+let legacyShareReady=false;
+function initLegacyShare(){if(legacyShareReady)return;legacyShareReady=true;initShare({ main, notify, download, go: () => navigate('card'), refresh: () => render(false), getState: () => ownState });}
 function fromHash() {
   const hash = location.hash.slice(1);
-  if (hash.startsWith('s=')) { route = 'public'; render(); loadTextStory(hash.slice(2)); return; }
-  if (hash === 'story-example') { restoreOwn(); navigate('home', null, false); handleShareAction('share-example', null); return; }
+  if (hash.startsWith('s=')) { route = 'public'; render(); initLegacyShare(); loadTextStory(hash.slice(2)); return; }
+  if (hash === 'card-example' || hash === 'story-example') {if(!sample)ownState=state;sample=true;state=exampleState();navigate('card',null,false);return;}
   if (hash === 'example') { if (!sample) ownState = state; sample = true; state = exampleState(); navigate('report', null, false); }
-  else { restoreOwn(); const match = hash.match(/^review\/([1-4])$/); navigate(match ? 'review' : hash === 'report' ? 'report' : hash === 'share' ? 'share' : 'home', match?.[1], false); }
+  else { restoreOwn(); const match = hash.match(/^review\/([1-4])$/); navigate(match ? 'review' : hash === 'report' ? 'report' : hash === 'card' || hash === 'share' ? 'card' : 'home', match?.[1], false); }
 }
 window.addEventListener('popstate', fromHash);
 window.addEventListener('keydown', handleStoryKeys);
 const publicId = new URL(location.href).searchParams.get('story');
-if (publicId) { route = 'public'; render(); loadPublicStory(publicId); }
+if (publicId) { route = 'public'; render(); initLegacyShare(); loadPublicStory(publicId); }
 else fromHash();
 if (!storageOK) document.querySelector('#save-state').textContent = '请及时下载备份';
