@@ -4,6 +4,10 @@
 
 **[打开 Demo](https://vanesacoding.github.io/year-in-review-2026/)** · [阅读完整体系设计](docs/体系设计.md)
 
+[直接体验高光故事示例](https://vanesacoding.github.io/year-in-review-2026/#story-example)
+
+**当前验证状态（2026-12-08）**：GitHub Pages 已上线，自动测试 17 项通过；完整回顾、图片编辑和预览、封面与独立网页下载已用浏览器验证。分享存储服务已部署成功，但当前测试网络被其 Cloudflare 防护返回 403，线上发布、读取、撤回尚未在真实服务上验通。对应接口的本地自动测试已通过。
+
 ## 功能
 
 - 四步引导：年度底色、六领域生活地图、真实片段、2027 年的一小步。

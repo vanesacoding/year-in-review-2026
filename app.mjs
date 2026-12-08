@@ -150,6 +150,7 @@ document.querySelector('#import-file').addEventListener('change', async event =>
 initShare({ main, notify, download, go: () => navigate('share'), refresh: () => render(false), getState: () => ownState });
 function fromHash() {
   const hash = location.hash.slice(1);
+  if (hash === 'story-example') { restoreOwn(); navigate('home', null, false); handleShareAction('share-example', null); return; }
   if (hash === 'example') { if (!sample) ownState = state; sample = true; state = exampleState(); navigate('report', null, false); }
   else { restoreOwn(); const match = hash.match(/^review\/([1-4])$/); navigate(match ? 'review' : hash === 'report' ? 'report' : hash === 'share' ? 'share' : 'home', match?.[1], false); }
 }
