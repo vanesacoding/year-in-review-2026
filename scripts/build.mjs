@@ -2,7 +2,7 @@ import { mkdir, copyFile, readFile, writeFile } from 'node:fs/promises';
 import { createHash } from 'node:crypto';
 const root = new URL('../', import.meta.url);
 const output = new URL('dist/', root);
-const modules = ['app.mjs', 'core.mjs', 'views.mjs', 'share.mjs', 'config.mjs'];
+const modules = ['app.mjs', 'core.mjs', 'views.mjs', 'share.mjs', 'share-codec.mjs', 'config.mjs'];
 const resources = [...modules, 'styles.css', 'share.css', 'vendor/qrcode.js', 'assets/story-sample.jpg'];
 const files = new Map(await Promise.all(resources.map(async name => [name, await readFile(new URL(name, root))])));
 // A shared content fingerprint also changes URLs when imported dependencies change.

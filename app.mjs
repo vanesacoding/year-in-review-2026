@@ -1,6 +1,6 @@
 import { STORAGE_KEY, createState, normalizeState, exampleState, hasInput, buildReport, reportText } from './core.mjs';
 import { renderHome, renderStep, renderReport, esc } from './views.mjs';
-import { initShare, renderShareEditor, handleShareAction, handleShareInput, loadPublicStory, handleStoryKeys } from './share.mjs';
+import { initShare, renderShareEditor, handleShareAction, handleShareInput, loadPublicStory, loadTextStory, handleStoryKeys, leaveStory } from './share.mjs';
 
 const main = document.querySelector('#main');
 let state = createState(), route = 'home', sample = false, storageOK = true, toastTimer;
@@ -34,6 +34,7 @@ function refresh(key) {
   window.scrollTo({ top: y, behavior: 'instant' });
 }
 function navigate(next, step, push = true) {
+  leaveStory();
   route = next;
   if (step) { state.step = Math.max(1, Math.min(4, Number(step))); if (!sample) save(); }
   if (push) history.pushState(null, '', `#${sample && next === 'report' ? 'example' : next === 'review' ? `review/${state.step}` : next}`);
@@ -52,7 +53,7 @@ export function download(content, filename, type = 'text/plain;charset=utf-8') {
 }
 function info(kind) {
   const content = document.querySelector('#dialog-content');
-  content.innerHTML = kind === 'privacy' ? `<p class="eyebrow">你的生活，由你掌握</p><h2>回顾默认留在本机。</h2><p>你的评分、经历和反思只保存在当前浏览器，不会上传。无需注册，也没有广告或行为追踪。</p><p>照片在编辑时也保存在本机。只有在高光编辑器里预览、确认并点击「发布分享页」后，选中的照片和文字才会上传，任何拿到链接的人都能查看。</p><p>你可以在发布的设备上撤回高光链接。清除浏览器数据或更换设备会失去本地草稿和撤回凭据，请保留备份。</p>` : `<p class="eyebrow">关于见年</p><h2>给每一种生活，留一页。</h2><p>灵感来自「人生平衡轮」与年度反思：从感受、生活领域、具体经历，走到下一步行动。</p><p>我们把长问卷缩成四步，不算总分、不做人群排名，也不根据一次选择判断你的性格。</p><p>报告通过确定的本地规则整理，观察会展示依据；建议可以修改或放下。你可以不同意任何一种解读。</p><p>2026 还没结束也没关系。生活在继续，这份回顾也可以继续更新。</p>`;
+  content.innerHTML = kind === 'privacy' ? `<p class="eyebrow">你的生活，由你掌握</p><h2>回顾默认留在本机。</h2><p>你的评分、经历和反思只保存在当前浏览器，不会上传。无需注册，也没有广告或行为追踪。</p><p>照片在编辑时也保存在本机。只有在高光编辑器里确认并点击「尝试发布照片故事」后，选中的照片和文字才会上传。文字故事则直接保存在分享链接中，任何拿到链接的人都能查看，转发后无法撤回。</p><p>你可以在发布的设备上撤回高光链接。清除浏览器数据或更换设备会失去本地草稿和撤回凭据，请保留备份。</p>` : `<p class="eyebrow">关于见年</p><h2>给每一种生活，留一页。</h2><p>灵感来自「人生平衡轮」与年度反思：从感受、生活领域、具体经历，走到下一步行动。</p><p>我们把长问卷缩成四步，不算总分、不做人群排名，也不根据一次选择判断你的性格。</p><p>报告通过确定的本地规则整理，观察会展示依据；建议可以修改或放下。你可以不同意任何一种解读。</p><p>2026 还没结束也没关系。生活在继续，这份回顾也可以继续更新。</p>`;
   document.querySelector('#info-dialog').showModal();
 }
 
@@ -150,6 +151,7 @@ document.querySelector('#import-file').addEventListener('change', async event =>
 initShare({ main, notify, download, go: () => navigate('share'), refresh: () => render(false), getState: () => ownState });
 function fromHash() {
   const hash = location.hash.slice(1);
+  if (hash.startsWith('s=')) { route = 'public'; render(); loadTextStory(hash.slice(2)); return; }
   if (hash === 'story-example') { restoreOwn(); navigate('home', null, false); handleShareAction('share-example', null); return; }
   if (hash === 'example') { if (!sample) ownState = state; sample = true; state = exampleState(); navigate('report', null, false); }
   else { restoreOwn(); const match = hash.match(/^review\/([1-4])$/); navigate(match ? 'review' : hash === 'report' ? 'report' : hash === 'share' ? 'share' : 'home', match?.[1], false); }

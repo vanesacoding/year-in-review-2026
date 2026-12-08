@@ -7,3 +7,5 @@
 .share-form .field-label,.publish-consent,.publish-paper>p{font-size:14px}.publish-paper .publish-footnote,.photo-help{font-size:12px}.share-preview-aside>.text-link{font-size:12px;margin-top:9px}
 
 .publish-paper .service-notice{font-size:12px;padding:11px 12px;border:1px solid #cdbb8c;background:#f3ecd9;color:#80643d;border-radius:4px;line-height:1.9}
+
+.publish-paper .text-share-help{font-size:12px;text-align:center;line-height:1.8;margin:10px 0 18px}.publish-paper #publish-button{font-size:13px}.info-dialog .text-link-warning{font-size:12px;background:#f3ecd9;padding:11px 13px;border-radius:4px;color:#80643d}

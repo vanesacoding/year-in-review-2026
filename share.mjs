@@ -1,9 +1,11 @@
 import { SHARE_API } from './config.mjs';
 import { esc, icon } from './views.mjs';
+import { encodeTextStory, decodeTextStory } from './share-codec.mjs';
 
 const THEMES = { sunset: ['落日橘', '#bf4e32', '#fff4df', '#eeb977'], midnight: ['深夜蓝', '#182d4b', '#f1ede0', '#b0c4d9'], meadow: ['青草绿', '#3b5846', '#f4f0dc', '#c3d19b'] };
 const freshDraft = () => ({ version: 1, name: '', title: '每一束微光，都算数。', note: '', theme: 'sunset', keywords: [], highlights: [] });
 let draft = freshDraft(), ready = false, loading, cfg, db, busy = false, published = [], activeStory, storyIndex = 0, storyContext = '', touchX;
+let lastTextShare;
 const PUBLIC_KEY = 'jiannian-published-v1';
 function showError(error) { cfg.notify(error?.message || '暂时没有完成，请稍后再试。'); }
 async function database() {
@@ -60,7 +62,7 @@ function storySwipe(event) {
 }
 export function renderShareEditor() {
   if (!ready) return '<div class="loading-state">正在取回你的高光草稿…</div>';
-  return `<div class="share-workspace"><div class="share-back"><button type="button" class="text-link" data-action="home">回到年度回顾</button><button type="button" class="text-link" data-action="share-links">管理已发布的链接${published.length ? `（${published.length}）` : ''}</button></div><div class="step-heading"><p class="eyebrow">MY HIGHLIGHTS, MY STORY</p><h1 data-page-title tabindex="-1">把这一年的光，<br>留给自己，也分享给在意的人。</h1><p>几张照片、几句心里话，就是你的年度故事。没有照片，也可以只用文字。</p></div><div class="share-editor-layout"><div class="share-form"><section class="form-paper"><div class="question-title"><h2>这一年的封面</h2><span>会出现在公开分享页</span></div><label class="field-label">你的称呼<span>选填，不需要真实姓名</span><input data-share-field="name" maxlength="20" value="${esc(draft.name)}" placeholder="比如：小林"></label><label class="field-label">故事的名字<input data-share-field="title" maxlength="30" value="${esc(draft.title)}" placeholder="给我的 2026，起个名字"></label><label class="field-label">写给这一年的一句话<span>选填，80 字以内</span><textarea data-share-field="note" maxlength="80" rows="2" placeholder="比如：谢谢那些普通却发着光的日子。">${esc(draft.note)}</textarea></label><div class="theme-choices" role="group" aria-label="分享页颜色">${Object.entries(THEMES).map(([id, [name, bg]]) => `<button type="button" class="theme-chip ${id === draft.theme ? 'selected' : ''}" style="--theme-swatch:${bg}" data-action="share-theme" data-value="${id}" aria-pressed="${id === draft.theme}"><i></i>${name}</button>`).join('')}</div>${cfg.getState().weather.length ? `<button class="text-link" data-action="share-keywords" type="button">${draft.keywords.length ? '移除' : '带入'}我的年度关键词</button>` : ''}</section><section class="form-paper highlights-paper"><div class="question-title"><h2>我的高光片段</h2><span>最多 5 个 · 可随时排序</span></div><p class="field-hint">大成就、小确幸、一顿饭或一次出发，值得记住就好。</p><div class="highlight-list">${draft.highlights.map((h, i) => `<section class="highlight-editor"><div class="highlight-topline"><span>片段 ${i + 1}</span><div><button type="button" data-action="share-up" data-id="${h.id}" ${i === 0 ? 'disabled' : ''} aria-label="片段${i + 1}上移">上移</button><button type="button" data-action="share-down" data-id="${h.id}" ${i === draft.highlights.length - 1 ? 'disabled' : ''} aria-label="片段${i + 1}下移">下移</button><button type="button" data-action="share-remove" data-id="${h.id}" aria-label="移除片段${i + 1}">移除</button></div></div>${h.image ? `<img class="highlight-thumbnail" src="${h.image}" alt="你选择的第${i + 1}张高光照片">` : '<div class="text-highlight-symbol" aria-hidden="true">✳</div>'}<label class="field-label">给这个片段配一句话<textarea rows="2" data-share-caption="${h.id}" maxlength="100" placeholder="那天发生了什么？为什么想把它留住？">${esc(h.caption)}</textarea></label></section>`).join('') || '<div class="upload-empty"><span>✳</span><p>这里等着，你想留下的一束光。</p><small>照片只会在你确认发布后上传</small></div>'}</div><div class="highlight-add">${draft.highlights.length < 5 ? `<button type="button" class="button secondary" data-action="share-photo">${icon('photo')}选择照片</button><button type="button" class="button secondary" data-action="share-text">${icon('plus')}添加文字片段</button>` : '<p class="field-hint">5 个片段已经装满这一页，也足够闪亮。</p>'}</div><p class="photo-help">支持 JPG / PNG / WebP / AVIF，每张原图不超过 15 MB。会自动压缩，移除照片定位等原始信息。</p>${cfg.getState().bright.text.trim() ? '<button type="button" class="text-link" data-action="share-bright">把我的微光片段加进来</button>' : ''}</section></div><aside class="share-preview-aside"><div class="phone-preview theme-${draft.theme}" style="--story-bg:${THEMES[draft.theme][1]};--story-fg:${THEMES[draft.theme][2]};--story-accent:${THEMES[draft.theme][3]}"><div class="phone-speaker"></div><span class="phone-kicker">MY YEAR IN VIEW</span><div class="phone-year">2026<span>✳</span></div><h2 id="preview-title">${esc(draft.title || '我的 2026')}</h2><p id="preview-name">${esc(draft.name ? `${draft.name}的年度故事` : '一些值得记住的，属于我的时刻。')}</p><div class="phone-photo-stack">${draft.highlights.find(h => h.image) ? `<img src="${draft.highlights.find(h => h.image).image}" alt="封面中的高光照片">` : '<span>KEEP THE LIGHT.</span>'}</div><span class="phone-footer">风雨彩虹，都是我。 · 见年</span></div><button type="button" class="button secondary preview-story-button" data-action="share-preview">预览完整故事</button><button type="button" class="text-link" data-action="share-preview-cover">保存高光封面图</button><div class="publish-paper"><h2>准备分享这一年的光</h2><p class="service-notice">线上发布仍在验证，当前测试网络连接受限。可以先预览、保存封面，或下载包含照片的完整网页。</p><p>会公开：上方封面、选中的片段与照片。<br>评分、风雨片段与私人报告不会带入。</p><label class="publish-consent"><input type="checkbox" id="publish-consent">我确认这些照片与文字可以公开，拥有相应的分享权利。</label><button type="button" class="button primary" id="publish-button" data-action="share-publish">发布分享页</button><p class="publish-footnote">生成任何人可打开的链接，90 天后失效。<br>可在当前设备撤回；每次发布会生成新链接。</p><button type="button" class="text-link" data-action="share-download">下载独立分享网页</button></div></aside></div></div>`;
+  return `<div class="share-workspace"><div class="share-back"><button type="button" class="text-link" data-action="home">回到年度回顾</button><button type="button" class="text-link" data-action="share-links">管理已发布的链接${published.length ? `（${published.length}）` : ''}</button></div><div class="step-heading"><p class="eyebrow">MY HIGHLIGHTS, MY STORY</p><h1 data-page-title tabindex="-1">把这一年的光，<br>留给自己，也分享给在意的人。</h1><p>几张照片、几句心里话，就是你的年度故事。没有照片，也可以只用文字。</p></div><div class="share-editor-layout"><div class="share-form"><section class="form-paper"><div class="question-title"><h2>这一年的封面</h2><span>会出现在公开分享页</span></div><label class="field-label">你的称呼<span>选填，不需要真实姓名</span><input data-share-field="name" maxlength="20" value="${esc(draft.name)}" placeholder="比如：小林"></label><label class="field-label">故事的名字<input data-share-field="title" maxlength="30" value="${esc(draft.title)}" placeholder="给我的 2026，起个名字"></label><label class="field-label">写给这一年的一句话<span>选填，80 字以内</span><textarea data-share-field="note" maxlength="80" rows="2" placeholder="比如：谢谢那些普通却发着光的日子。">${esc(draft.note)}</textarea></label><div class="theme-choices" role="group" aria-label="分享页颜色">${Object.entries(THEMES).map(([id, [name, bg]]) => `<button type="button" class="theme-chip ${id === draft.theme ? 'selected' : ''}" style="--theme-swatch:${bg}" data-action="share-theme" data-value="${id}" aria-pressed="${id === draft.theme}"><i></i>${name}</button>`).join('')}</div>${cfg.getState().weather.length ? `<button class="text-link" data-action="share-keywords" type="button">${draft.keywords.length ? '移除' : '带入'}我的年度关键词</button>` : ''}</section><section class="form-paper highlights-paper"><div class="question-title"><h2>我的高光片段</h2><span>最多 5 个 · 可随时排序</span></div><p class="field-hint">大成就、小确幸、一顿饭或一次出发，值得记住就好。</p><div class="highlight-list">${draft.highlights.map((h, i) => `<section class="highlight-editor"><div class="highlight-topline"><span>片段 ${i + 1}</span><div><button type="button" data-action="share-up" data-id="${h.id}" ${i === 0 ? 'disabled' : ''} aria-label="片段${i + 1}上移">上移</button><button type="button" data-action="share-down" data-id="${h.id}" ${i === draft.highlights.length - 1 ? 'disabled' : ''} aria-label="片段${i + 1}下移">下移</button><button type="button" data-action="share-remove" data-id="${h.id}" aria-label="移除片段${i + 1}">移除</button></div></div>${h.image ? `<img class="highlight-thumbnail" src="${h.image}" alt="你选择的第${i + 1}张高光照片">` : '<div class="text-highlight-symbol" aria-hidden="true">✳</div>'}<label class="field-label">给这个片段配一句话<textarea rows="2" data-share-caption="${h.id}" maxlength="100" placeholder="那天发生了什么？为什么想把它留住？">${esc(h.caption)}</textarea></label></section>`).join('') || '<div class="upload-empty"><span>✳</span><p>这里等着，你想留下的一束光。</p><small>照片只会在你确认发布后上传</small></div>'}</div><div class="highlight-add">${draft.highlights.length < 5 ? `<button type="button" class="button secondary" data-action="share-photo">${icon('photo')}选择照片</button><button type="button" class="button secondary" data-action="share-text">${icon('plus')}添加文字片段</button>` : '<p class="field-hint">5 个片段已经装满这一页，也足够闪亮。</p>'}</div><p class="photo-help">支持 JPG / PNG / WebP / AVIF，每张原图不超过 15 MB。会自动压缩，移除照片定位等原始信息。</p>${cfg.getState().bright.text.trim() ? '<button type="button" class="text-link" data-action="share-bright">把我的微光片段加进来</button>' : ''}</section></div><aside class="share-preview-aside"><div class="phone-preview theme-${draft.theme}" style="--story-bg:${THEMES[draft.theme][1]};--story-fg:${THEMES[draft.theme][2]};--story-accent:${THEMES[draft.theme][3]}"><div class="phone-speaker"></div><span class="phone-kicker">MY YEAR IN VIEW</span><div class="phone-year">2026<span>✳</span></div><h2 id="preview-title">${esc(draft.title || '我的 2026')}</h2><p id="preview-name">${esc(draft.name ? `${draft.name}的年度故事` : '一些值得记住的，属于我的时刻。')}</p><div class="phone-photo-stack">${draft.highlights.find(h => h.image) ? `<img src="${draft.highlights.find(h => h.image).image}" alt="封面中的高光照片">` : '<span>KEEP THE LIGHT.</span>'}</div><span class="phone-footer">风雨彩虹，都是我。 · 见年</span></div><button type="button" class="button secondary preview-story-button" data-action="share-preview">预览完整故事</button><button type="button" class="text-link" data-action="share-preview-cover">保存高光封面图</button><div class="publish-paper"><h2>准备分享这一年的光</h2><p class="service-notice">照片故事的云端发布仍在验证，当前测试网络连接受限。文字故事链接、封面和完整网页下载均可使用。</p><p>会公开：上方封面、选中的片段与照片。<br>评分、风雨片段与私人报告不会带入。</p><label class="publish-consent"><input type="checkbox" id="publish-consent">我确认这些照片与文字可以公开，拥有相应的分享权利。</label><button type="button" class="button primary" data-action="share-text-link">生成文字故事分享链接</button><p class="text-share-help">分享封面与片段文字，无需云端存储；链接转发后无法撤回。</p><button type="button" class="button secondary" id="publish-button" data-action="share-publish">尝试发布照片故事</button><p class="publish-footnote">照片故事发布成功后，链接 90 天有效。<br>可在当前设备撤回；每次发布生成新链接。</p><button type="button" class="text-link" data-action="share-download">下载独立分享网页</button></div></aside></div></div>`;
 }
 export function handleShareInput(event) {
   const field = event.target.dataset.shareField, captionId = event.target.dataset.shareCaption;
@@ -127,6 +129,10 @@ export function handleStoryKeys(event) {
   if (event.key === 'ArrowRight') { event.preventDefault(); storyMove(1); }
   if (event.key === 'ArrowLeft') { event.preventDefault(); storyMove(-1); }
 }
+export function leaveStory() {
+  storyContext = ''; activeStory = null; storyIndex = 0;
+  const modal = document.querySelector('#story-dialog'); if (modal?.open) modal.close();
+}
 async function responseJSON(response) {
   let result; try { result = await response.json(); } catch { throw new Error('分享服务暂时没有回应，请稍后再试。'); }
   if (!response.ok) { const error = new Error(result.error || '操作暂时没有完成，请稍后再试。'); error.status = response.status; throw error; }
@@ -147,7 +153,23 @@ export async function loadPublicStory(id) {
     refreshStory();
   } catch (error) { publicError(error.name === 'TimeoutError' ? '加载有点慢，请稍后再打开这份故事。' : error.message, error.status === 404 || error.status === 410); }
 }
-function publicError(message, missing = false) { cfg.main.innerHTML = `<div class="empty-report"><p class="eyebrow">每一段故事，都值得好好收藏</p><h1>${esc(message)}</h1><p>${missing ? '链接可能已被作者撤回，或已过 90 天有效期。' : '分享服务暂时未能连接，可以稍后再试。'}</p><a class="button primary" href="${esc(location.origin + location.pathname)}">写下我的 2026</a></div>`; }
+export async function loadTextStory(capsule) {
+  document.body.dataset.view = 'public';
+  try {
+    activeStory = await decodeTextStory(capsule); storyIndex = 0; storyContext = 'public';
+    document.title = `2026 · ${activeStory.title} | 见年`;
+    refreshStory();
+  } catch (error) { publicError(error.message, false, '请确认链接完整，或让朋友重新发送。'); }
+}
+async function createTextLink() {
+  if (!document.querySelector('#publish-consent')?.checked) throw new Error('请先确认选中的文字可以公开。');
+  const { capsule, story } = await encodeTextStory(validatedStory());
+  const url = new URL(location.origin + location.pathname); url.hash = `s=${capsule}`;
+  lastTextShare = { url: url.href, title: story.title, story };
+  document.querySelector('#dialog-content').innerHTML = `<p class="eyebrow">文字故事，已经准备好了</p><h2>你的年度高光，可以分享了。</h2><p>这个链接直接包含你选中的封面与高光文字，无需登录或上传到存储服务。照片可通过独立网页保存。</p><p class="text-link-warning">文字保存在链接里，转发后无法撤回。请确认只包含你愿意公开的内容。</p><input class="share-link-input" aria-label="文字高光公开链接" readonly value="${esc(url.href)}"><div class="share-result-actions"><button type="button" class="button primary" data-action="share-text-copy">复制分享链接</button><button type="button" class="button secondary" data-action="share-text-cover">保存二维码封面</button><a class="button secondary" href="${esc(url.href)}" target="_blank" rel="noopener">打开文字分享页</a></div>`;
+  document.querySelector('#info-dialog').showModal();
+}
+function publicError(message, missing = false, description = '') { cfg.main.innerHTML = `<div class="empty-report"><p class="eyebrow">每一段故事，都值得好好收藏</p><h1>${esc(message)}</h1><p>${description || (missing ? '链接可能已被作者撤回，或已过 90 天有效期。' : '分享服务暂时未能连接，可以稍后再试。')}</p><a class="button primary" href="${esc(location.origin + location.pathname)}">写下我的 2026</a></div>`; }
 async function publish() {
   if (busy) return;
   const story = validatedStory();
@@ -163,7 +185,7 @@ async function publish() {
     published.unshift(record); published = published.slice(0, 30);
     const saved = persistPublished();
     publishedDialog(record, !saved);
-  } finally { busy = false; if (btn.isConnected) { btn.disabled = false; btn.textContent = '发布分享页'; } }
+  } finally { busy = false; if (btn.isConnected) { btn.disabled = false; btn.textContent = '尝试发布照片故事'; } }
 }
 function publishedDialog(record, storageFailed = false) {
   const content = document.querySelector('#dialog-content');
@@ -189,7 +211,7 @@ function manageLinks() {
   });
 }
 async function saveCover(record = null) {
-  const story = record ? (await api(`/api/stories/${record.id}`)).story : validatedStory(), theme = THEMES[story.theme] || THEMES.sunset;
+  const story = record?.story || (record ? (await api(`/api/stories/${record.id}`)).story : validatedStory()), theme = THEMES[story.theme] || THEMES.sunset;
   const canvas = document.createElement('canvas'); canvas.width = 1080; canvas.height = 1440;
   const c = canvas.getContext('2d'); c.fillStyle = theme[1]; c.fillRect(0, 0, 1080, 1440);
   c.strokeStyle = theme[3] + '66'; c.strokeRect(45, 45, 990, 1350);
@@ -204,7 +226,7 @@ async function saveCover(record = null) {
   c.font = '21px "Microsoft YaHei",sans-serif'; c.fillStyle = theme[3]; c.fillText(record ? '长按识别二维码，看我的 2026' : '一些值得记住的，属于我的时刻。', 85, 1230);
   c.fillText('一些普通却发着光的日子。', 85, 1275);
   if (record && typeof window.qrcode === 'function') {
-    const qr = window.qrcode(0, 'M'); qr.addData(record.url); qr.make(); const count = qr.getModuleCount(); const module = Math.floor(190 / (count + 8)); const side = module * (count + 8), x = 980 - side, yy = 1148;
+    const qr = window.qrcode(0, 'M'); qr.addData(record.url); qr.make(); const count = qr.getModuleCount(); const module = Math.max(2, Math.floor(220 / (count + 8))); const side = module * (count + 8), x = 980 - side, yy = 1370 - side;
     c.fillStyle = '#fff'; c.fillRect(x, yy, side, side); c.fillStyle = '#23352b';
     for (let row = 0; row < count; row++) for (let col = 0; col < count; col++) if (qr.isDark(row, col)) c.fillRect(x + (col + 4) * module, yy + (row + 4) * module, module, module);
   } else if (record) { c.fillStyle = theme[3]; c.font = '14px sans-serif'; c.fillText(record.url, 85, 1325, 900); }
@@ -242,6 +264,9 @@ export async function handleShareAction(action, element) {
     else if (action === 'share-publish') await publish();
     else if (action === 'share-download') downloadPage();
     else if (action === 'share-preview-cover') await saveCover();
+    else if (action === 'share-text-link') await createTextLink();
+    else if (action === 'share-text-copy' && lastTextShare) await copy(lastTextShare.url);
+    else if (action === 'share-text-cover' && lastTextShare) await saveCover(lastTextShare);
     else if (action === 'share-links') manageLinks();
     else {
       const record = published.find(p => p.id === element.dataset.id); if (!record) return;
