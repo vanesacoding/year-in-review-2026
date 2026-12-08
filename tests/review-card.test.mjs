@@ -6,14 +6,13 @@ import { createState, exampleState } from '../core.mjs';
 import { createCardDraft, cardContent, reviewEntryUrl, REVIEW_ENTRY, makeQr } from '../review-card.mjs';
 import { renderHome, renderReport, renderCardPage } from '../views.mjs';
 
-test('the primary journey stays the four-step review and ends with a nine-square card from that report',()=>{
-  const s=exampleState(), home=renderHome(s),report=renderReport(s);
-  for(const label of ['角色面板','年度经历','想法变了','2027下一章'])assert.ok(home.includes(label));
-  assert.doesNotMatch(home,/data-action="share-editor"|十二个月/);
-  assert.match(home,/data-action="start"[^>]*>(开始|继续)我的年度回顾/);
-  assert.ok(report.includes('角色面板'));assert.ok(report.includes('这条观察依据什么'));
-  assert.match(report,/data-action="card"/);assert.ok(report.includes('生成我的年度九宫格'));
-  assert.doesNotMatch(report,/data-action="(share-editor|album|single-card)"/);
+test('the four-step review leads to one detailed long image',()=>{
+  const s=exampleState(),home=renderHome(s),report=renderReport(s);
+  for(const label of ['角色面板','年度经历','想法变了','下一章'])assert.ok(home.includes(label));
+  assert.match(home,/data-action="start"[^>]*>(开始|继续)我的回顾/);
+  assert.match(report,/data-action="card"/);assert.ok(report.includes('生成回顾长图'));
+  assert.doesNotMatch(home+report,/九宫格|save-grid|share-editor/);
+  assert.doesNotMatch(report,/data-input="ratings\./);
 });
 test('the social card uses the actual report and excludes private scores, rain text and support names',()=>{
   const s=exampleState();s.rain.text='PRIVATE_RAIN';s.supportNote='PRIVATE_SUPPORT_NAME';
@@ -42,13 +41,12 @@ test('the QR starts the tool and strips query strings, report identifiers and pr
   assert.equal(reviewEntryUrl('javascript:alert(1)'),REVIEW_ENTRY);
   assert.equal(reviewEntryUrl('https://example.com/demo/index.html?secret=PRIVATE#card'),'https://example.com/demo/#review/1');
 });
-test('the nine-square page previews exactly nine cells and escapes hostile memory text',()=>{
-  const s=exampleState();s.archive.moments[0].text='"><img src=x onerror=alert(1)>';
-  const html=renderCardPage(s,false);
-  assert.equal((html.match(/data-grid-cell="/g)||[]).length,9);
-  assert.ok(html.includes('data-action="save-grid"'));assert.ok(html.includes('data-grid-option="map"'));
-  assert.ok(html.includes('&lt;img'));assert.ok(!html.includes('<img src=x'));
-  const sample=renderCardPage(s,true);assert.match(sample,/虚构示例/);
+test('the export page has one PNG preview and one save action',()=>{
+  const s=exampleState(),html=renderCardPage(s,false);
+  assert.equal((html.match(/id="long-image-preview"/g)||[]).length,1);
+  assert.match(html,/data-action="save-long"/);assert.match(html,/data-long-option="map"/);
+  assert.doesNotMatch(html,/data-grid-cell|save-grid|九宫格/);
+  assert.match(renderCardPage(s,true),/虚构示例/);
 });
 test('the bundled QR encoder creates a real, non-empty matrix for the review entry',()=>{
   const context=createContext({});runInContext(readFileSync(new URL('../vendor/qrcode.js',import.meta.url),'utf8'),context);

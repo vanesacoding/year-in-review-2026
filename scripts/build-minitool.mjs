@@ -19,7 +19,7 @@ if(!String.prototype.replaceAll)Object.defineProperty(String.prototype,'replaceA
 const publishedEntry=process.env.JIANNIAN_TOOL_ENTRY||'';
 if(publishedEntry){const u=new URL(publishedEntry);if(u.protocol!=='https:'||u.username||u.password)throw new Error('Published entry must be a public HTTPS URL');}
 await build({absWorkingDir:root,entryPoints:['app.mjs'],outfile:join(out,'app.js'),bundle:true,format:'iife',target:['es2017','chrome61'],define:{__MINITOOL_BUILD__:'true',__PUBLISHED_TOOL_ENTRY__:JSON.stringify(publishedEntry),globalThis:'window'},minify:true,sourcemap:false,legalComments:'inline',banner:{js:polyfills},plugins:[{name:'container-capabilities',setup(b){b.onLoad({filter:/platform-web\.mjs$/},()=>({contents:unsupported,loader:'js'}));b.onLoad({filter:/[\\/]share\.mjs$/},()=>({contents:legacy,loader:'js'}));}}]});
-let css=(await Promise.all(['styles.css','heytea.css','card.css','archive.css'].map(n=>readFile(join(root,n),'utf8')))).join('\n');
+let css=(await Promise.all(['styles.css','heytea.css','card.css','archive.css','simple.css'].map(n=>readFile(join(root,n),'utf8')))).join('\n');
 css=css.replace(/\binset\s*:\s*([^;}]+)/g,(_,raw)=>{const a=raw.trim().split(/\s+/),t=a[0],r=a[1]||t,b=a[2]||t,l=a[3]||r;return `top:${t};right:${r};bottom:${b};left:${l}`;})
  .replace(/font-size:clamp\(44px,4\.5vw,67px\)/g,'font-size:54px;font-size:clamp(44px,4.5vw,67px)')
  .replace(/font-size:clamp\(100px,10\.9vw,153px\)/g,'font-size:125px;font-size:clamp(100px,10.9vw,153px)')
@@ -42,5 +42,5 @@ async function gather(dir,prefix=''){const result=[];for(const item of await rea
 const files=await gather(out),zip=await zipImages(files),bytes=Buffer.from(await zip.arrayBuffer()),zipPath=join(artifacts,'见年-2026-小红书小工具.zip');
 if(bytes.length>10*1024*1024)throw new Error('ZIP exceeds 10 MiB');await writeFile(zipPath,bytes);
 const sha=createHash('sha256').update(bytes).digest('hex');
-await writeFile(join(artifacts,'小工具-静态校验摘要.txt'),`见年 · 2026 年度存档\n规范：minitool-zip-builder 1.11.1；在线契约核对日期 2026-12-08\nZIP：${zipPath}\nSHA256：${sha}\n大小：${bytes.length} bytes\n文件：${files.map(f=>f.name).join(', ')}\n通过：根目录唯一 index.html；经典外置 JS；ES2017 / Chrome61 语法目标；资源全量本地打包；未发现被禁的网络、浏览器存储、下载或剪贴板调用；补充新运行时 API 与 CSS 基线回退。\n首屏：无需 JS 也可见真实标题、用途及打开状态。照片按需解码，画布逐页生成并释放，无云端依赖。\n待验证：创服平台模拟器、Android 真机扫码、iOS 真机扫码；Chrome61 CSS 与真实性能未实测。\n入口：当前自绘二维码指向 GitHub Pages 网页版，不宣称原生小工具码。上传发布后可通过平台分享工具卡片；如需图片二维码直达小工具，请提供平台实际访问链接后重新构建。\n`);
+await writeFile(join(artifacts,'小工具-静态校验摘要.txt'),`见年 · 2026 年度存档\n规范：minitool-zip-builder 1.11.1；在线契约核对日期 2026-12-08\nZIP：${zipPath}\nSHA256：${sha}\n大小：${bytes.length} bytes\n文件：${files.map(f=>f.name).join(', ')}\n通过：根目录唯一 index.html；经典外置 JS；ES2017 / Chrome61 语法目标；资源全量本地打包；未发现被禁的网络、浏览器存储、下载或剪贴板调用；补充新运行时 API 与 CSS 基线回退。\n首屏：无需 JS 也可见真实标题、用途及打开状态。照片按需解码，回顾按章节填写，长图画布按内容伸展并释放，无云端依赖。\n待验证：创服平台模拟器、Android 真机扫码、iOS 真机扫码；Chrome61 CSS 与真实性能未实测。\n入口：当前自绘二维码指向 GitHub Pages 网页版，不宣称原生小工具码。上传发布后可通过平台分享工具卡片；如需图片二维码直达小工具，请提供平台实际访问链接后重新构建。\n`);
 console.log(JSON.stringify({zipPath,bytes:bytes.length,sha256:sha,files:files.length,staticCheck:'passed',deviceCheck:'pending'},null,2));

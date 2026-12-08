@@ -38,7 +38,7 @@ export function normalizeArchive(raw = {}) {
     // 旧备份没有 marks 字段时，从原标签推导一次；一旦保存过 marks（含空），以勾选为准。
     const marks = Array.isArray(m.marks) ? [...new Set(m.marks.filter(v => MARK_LABELS[v]))].slice(0, 4)
       : tag === '第一次' ? ['first'] : tag === '我做到了' ? ['done'] : [];
-    return { id, month: Number.isInteger(m.month) && m.month >= 1 && m.month <= 12 ? m.month : null, text: clean(m.text, 60), tag, marks,
+    return { id, month: Number.isInteger(m.month) && m.month >= 1 && m.month <= 12 ? m.month : null, text: clean(m.text, 160), tag, marks,
       how: clean(m.how, 60), supported: clean(m.supported, 60), photo: /^photo-[a-z0-9-]{1,80}$/i.test(m.photo) ? m.photo : '', demo: ['walk','cake','cat'].includes(m.demo) ? m.demo : '', share: m.share === true || (m.share !== false && m.tag !== '没那么容易') };
   });
   for (const id of ['body','connection','work','stability','growth','time']) out.evidence[id] = clean(raw.evidence?.[id], 60);

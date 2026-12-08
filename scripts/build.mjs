@@ -2,8 +2,8 @@ import { mkdir, copyFile, readFile, writeFile } from 'node:fs/promises';
 import { createHash } from 'node:crypto';
 const root = new URL('../', import.meta.url);
 const output = new URL('dist/', root);
-const modules = ['app.mjs', 'core.mjs', 'views.mjs', 'share.mjs', 'share-codec.mjs', 'annual-story.mjs', 'doodles.mjs', 'review-card.mjs', 'archive-data.mjs', 'archive-ui.mjs', 'archive-canvas.mjs', 'platform.mjs', 'platform-web.mjs', 'photo-store.mjs', 'zip.mjs'];
-const resources = [...modules, 'styles.css', 'share.css', 'heytea.css', 'card.css', 'archive.css', 'vendor/qrcode.js', 'assets/story-sample.jpg', 'assets/demo-walk.jpg', 'assets/demo-cake.jpg', 'assets/demo-cat.jpg'];
+const modules = ['app.mjs', 'core.mjs', 'views.mjs', 'view-kit.mjs', 'simple-views.mjs', 'long-image.mjs', 'share.mjs', 'share-codec.mjs', 'annual-story.mjs', 'doodles.mjs', 'review-card.mjs', 'archive-data.mjs', 'archive-ui.mjs', 'archive-canvas.mjs', 'platform.mjs', 'platform-web.mjs', 'photo-store.mjs', 'zip.mjs'];
+const resources = [...modules, 'styles.css', 'share.css', 'heytea.css', 'card.css', 'archive.css', 'simple.css', 'vendor/qrcode.js', 'assets/story-sample.jpg', 'assets/demo-walk.jpg', 'assets/demo-cake.jpg', 'assets/demo-cat.jpg'];
 const files = new Map(await Promise.all(resources.map(async name => [name, await readFile(new URL(name, root))])));
 // A shared content fingerprint also changes URLs when imported dependencies change.
 const hash = createHash('sha256');
