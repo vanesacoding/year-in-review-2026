@@ -226,7 +226,7 @@ async function saveCover(record = null) {
   c.font = '21px "Microsoft YaHei",sans-serif'; c.fillStyle = theme[3]; c.fillText(record ? '长按识别二维码，看我的 2026' : '一些值得记住的，属于我的时刻。', 85, 1230);
   c.fillText('一些普通却发着光的日子。', 85, 1275);
   if (record && typeof window.qrcode === 'function') {
-    const qr = window.qrcode(0, 'M'); qr.addData(record.url); qr.make(); const count = qr.getModuleCount(); const module = Math.max(2, Math.floor(220 / (count + 8))); const side = module * (count + 8), x = 980 - side, yy = 1370 - side;
+    const qr = window.qrcode(0, 'M'); qr.addData(record.url); qr.make(); const count = qr.getModuleCount(); const module = Math.max(2, Math.floor(300 / (count + 8))); const side = module * (count + 8), x = 980 - side, yy = 1370 - side;
     c.fillStyle = '#fff'; c.fillRect(x, yy, side, side); c.fillStyle = '#23352b';
     for (let row = 0; row < count; row++) for (let col = 0; col < count; col++) if (qr.isDark(row, col)) c.fillRect(x + (col + 4) * module, yy + (row + 4) * module, module, module);
   } else if (record) { c.fillStyle = theme[3]; c.font = '14px sans-serif'; c.fillText(record.url, 85, 1325, 900); }
