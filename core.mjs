@@ -1,4 +1,4 @@
-import { emptyArchive, normalizeArchive, hasArchiveInput, archiveFacts, exampleArchive } from './archive-data.mjs';
+import { emptyArchive, normalizeArchive, hasArchiveInput, archiveFacts, exampleArchive, achievementHeadline, MARK_LABELS } from './archive-data.mjs';
 export const YEAR = 2026;
 export const STORAGE_KEY = 'jiannian-2026-v1';
 export const DOMAINS = [
@@ -115,9 +115,10 @@ export function buildReport(raw) {
 
   if (s.supports.length || s.supportNote.trim()) insights.push({ label: '你提到的支持', title: '有些力量，可以继续同行', evidence: [s.supports.join('、'), s.supportNote.trim()].filter(Boolean).join('；'), body: '可以具体想一想：哪一种支持让事情变得容易了一点？明年需要时，给对方一个明确、可回应的小请求。' });
   else if (s.rain.lessons.length) insights.push({ label: '从风雨里带走', title: s.rain.lessons[0], evidence: `你选出的体会：${s.rain.lessons.join('、')}${s.rain.text.trim() ? `；对应的片段：${s.rain.text.trim()}` : ''}。`, body: '这是一份仍可修改的体会。下次遇到类似情况时，看看它是否仍然适合，而不必把一次经历当作永远的结论。' });
-  if(facts.changes.length) insights.unshift({label:'你已经改变的想法',title:'把这次发现，再用到一个小场景里',evidence:`以前：${facts.changes[0].before} 现在：${facts.changes[0].after}`,body:`你写下了「${facts.changes[0].after}」。这周找一次能试试这个想法的小机会，做完只记一句：它有没有帮到我？`});
+  if(facts.changes.length) insights.unshift({label:'想法变了',title:'把这次发现，再用到一个小场景里',evidence:`以前：${facts.changes[0].before} 现在：${facts.changes[0].after}`,body:`你写下了「${facts.changes[0].after}」。这周找一次能试试这个想法的小机会，做完只记一句：它有没有帮到我？`});
+  else if(facts.achievements.length) insights.unshift({label:'值得认可的事',title:'给这件事，安排一个第二次',evidence:`成就墙：「${facts.achievements[0].marks.map(id=>MARK_LABELS[id]).join('、')}」——${facts.achievements[0].text}`,body:'从你勾选的这件事里，挑一个愿意再做一次的部分。先约一个时间，沿用上次有用的准备方式。'});
   else if(facts.firsts.length) insights.unshift({label:'你迈出的第一步',title:'给这件第一次，安排一个第二次',evidence:facts.firsts[0].text,body:'从你记录的这件事里，挑一个愿意再做一次的部分。先约一个时间，沿用上次有用的准备方式。'});
-  const title = s.title.trim() || (facts.firsts.length ? `这一年，我解锁了 ${facts.firsts.length} 个第一次` : s.tone ? `${s.tone}，是下一章的方向` : s.weather.includes('微光') ? '风雨之间，也有自己的光' : s.weather.includes('重启') ? '这一年，我又开始了一次' : '每一步，都算数');
+  const title = s.title.trim() || (facts.achievements.length ? achievementHeadline(facts.achievements) : facts.firsts.length ? `这一年，我解锁了 ${facts.firsts.length} 个第一次` : s.tone ? `${s.tone}，是下一章的方向` : s.weather.includes('微光') ? '风雨之间，也有自己的光' : s.weather.includes('重启') ? '这一年，我又开始了一次' : '每一步，都算数');
   const action = s.action.trim() || actionOptions(s, focus)[0] || '';
   return { state: s, facts, empty: !hasInput(s), title, keywords: s.weather, focus, focusName: focus ? domainName(s, focus) : '', focusSource: chosen ? 'chosen' : focus ? 'suggested' : 'none', ranked, tension, insights: insights.slice(0, 3), action, actionIsSuggested: !s.action.trim(), trigger: s.trigger || '这周选一个方便的时段', scoredCount: scoredDomains(s).length, completeCount: completeDomains(s).length, missing: DOMAINS.filter(d => !s.ratings[d.id].excluded && (s.ratings[d.id].satisfaction === null || s.ratings[d.id].importance === null)).map(d => domainName(s, d.id)) };
 }
@@ -127,8 +128,9 @@ export function reportText(s, sample = false) {
   const lines = [`见年 · 我的 ${YEAR} 年度回顾${sample ? '（示例）' : ''}`, r.title, '', `年度关键词：${r.keywords.join(' / ') || '尚未选择'}`, `记录时间：${s.updatedAt || '尚未记录'}`, '', '我的生活地图（满意度 0–10；重要程度 1–3）'];
   lines.push('', '我的年度存档');
   for (const m of r.facts.moments) lines.push(`${m.month ? m.month+'月' : '这一年'} · ${m.tag}：${m.text || '一张想留下的照片'}`);
+  for (const m of r.facts.achievements) lines.push(`成就墙：${m.marks.map(id=>MARK_LABELS[id]).join('、')}——${m.text}`);
   for (const n of r.facts.numbers) lines.push(`${n.name}：${n.headline}；${n.conversion}（${n.formula}）`);
-  for (const p of r.facts.changes) lines.push(`以前我以为：${p.before}`, `现在我发现：${p.after}`);
+  for (const p of r.facts.changes) lines.push(`以前我以为：${p.before}`, `现在我发现：${p.after}${p.status?'（'+p.status+'）':''}`);
   lines.push(`2027三个词：${r.facts.nextWords.join('、') || '未填写'}`, '');
   for (const d of DOMAINS) {
     const rating = s.ratings[d.id];

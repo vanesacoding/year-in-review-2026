@@ -6,13 +6,14 @@ import { createState, exampleState } from '../core.mjs';
 import { createCardDraft, cardContent, reviewEntryUrl, REVIEW_ENTRY, makeQr } from '../review-card.mjs';
 import { renderHome, renderReport, renderCardPage } from '../views.mjs';
 
-test('the primary journey stays the four-step review and ends with a card from that report',()=>{
+test('the primary journey stays the four-step review and ends with a nine-square card from that report',()=>{
   const s=exampleState(), home=renderHome(s),report=renderReport(s);
-  for(const label of ['给这一年定调','看见生活的全貌','捡起两个片段','给明年一小步'])assert.ok(home.includes(label));
+  for(const label of ['角色面板','年度经历','想法变了','2027下一章'])assert.ok(home.includes(label));
   assert.doesNotMatch(home,/data-action="share-editor"|十二个月/);
-  assert.ok(report.includes('这一年的生活地图'));assert.ok(report.includes('这条观察依据什么'));
-  assert.match(report,/data-action="card"[^>]*>生成我的分享存档/);
-  assert.doesNotMatch(report,/data-action="share-editor"/);
+  assert.match(home,/data-action="start"[^>]*>(开始|继续)我的年度回顾/);
+  assert.ok(report.includes('角色面板'));assert.ok(report.includes('这条观察依据什么'));
+  assert.match(report,/data-action="card"/);assert.ok(report.includes('生成我的年度九宫格'));
+  assert.doesNotMatch(report,/data-action="(share-editor|album|single-card)"/);
 });
 test('the social card uses the actual report and excludes private scores, rain text and support names',()=>{
   const s=exampleState();s.rain.text='PRIVATE_RAIN';s.supportNote='PRIVATE_SUPPORT_NAME';
@@ -32,16 +33,22 @@ test('only selected strengths or lessons become the fallback, and empty results 
   s.bright.strengths=['保持好奇'];assert.match(cardContent(s).memory,/保持好奇/);
   s.bright.strengths=[];s.rain.lessons=['允许暂停'];assert.match(cardContent(s).memory,/允许暂停/);
 });
+test('long memories stay intact on the review even though cards truncate',()=>{
+  const s=exampleState();s.bright.text='记'.repeat(160);const draft=createCardDraft(s);assert.equal([...draft.memory].length,80);assert.ok(draft.memory.endsWith('…'));assert.equal(s.bright.text.length,160);
+});
 test('the QR starts the tool and strips query strings, report identifiers and private text',()=>{
   assert.equal(reviewEntryUrl('https://vanesacoding.github.io/year-in-review-2026/?story=PRIVATE_ID#s=PRIVATE_ANSWERS'),REVIEW_ENTRY);
   assert.equal(reviewEntryUrl('http://127.0.0.1:4186/#card'),REVIEW_ENTRY);
   assert.equal(reviewEntryUrl('javascript:alert(1)'),REVIEW_ENTRY);
   assert.equal(reviewEntryUrl('https://example.com/demo/index.html?secret=PRIVATE#card'),'https://example.com/demo/#review/1');
 });
-test('bounded card copy is escaped in the editor and original long memories remain intact',()=>{
-  const s=exampleState();s.bright.text='记'.repeat(160);const draft=createCardDraft(s);assert.equal([...draft.memory].length,80);assert.ok(draft.memory.endsWith('…'));assert.equal(s.bright.text.length,160);
-  draft.title='"><img src=x onerror=alert(1)>';
-  const html=renderCardPage(s,false,draft);assert.ok(html.includes('&lt;img'));assert.ok(!html.includes('<img src=x'));
+test('the nine-square page previews exactly nine cells and escapes hostile memory text',()=>{
+  const s=exampleState();s.archive.moments[0].text='"><img src=x onerror=alert(1)>';
+  const html=renderCardPage(s,false);
+  assert.equal((html.match(/data-grid-cell="/g)||[]).length,9);
+  assert.ok(html.includes('data-action="save-grid"'));assert.ok(html.includes('data-grid-option="map"'));
+  assert.ok(html.includes('&lt;img'));assert.ok(!html.includes('<img src=x'));
+  const sample=renderCardPage(s,true);assert.match(sample,/虚构示例/);
 });
 test('the bundled QR encoder creates a real, non-empty matrix for the review entry',()=>{
   const context=createContext({});runInContext(readFileSync(new URL('../vendor/qrcode.js',import.meta.url),'utf8'),context);
