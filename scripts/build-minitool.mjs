@@ -19,7 +19,7 @@ if(!String.prototype.replaceAll)Object.defineProperty(String.prototype,'replaceA
 const publishedEntry=process.env.JIANNIAN_TOOL_ENTRY||'';
 if(publishedEntry){const u=new URL(publishedEntry);if(u.protocol!=='https:'||u.username||u.password)throw new Error('Published entry must be a public HTTPS URL');}
 await build({absWorkingDir:root,entryPoints:['app.mjs'],outfile:join(out,'app.js'),bundle:true,format:'iife',target:['es2017','chrome61'],define:{__MINITOOL_BUILD__:'true',__PUBLISHED_TOOL_ENTRY__:JSON.stringify(publishedEntry),globalThis:'window'},minify:true,sourcemap:false,legalComments:'inline',banner:{js:polyfills},plugins:[{name:'container-capabilities',setup(b){b.onLoad({filter:/platform-web\.mjs$/},()=>({contents:unsupported,loader:'js'}));b.onLoad({filter:/[\\/]share\.mjs$/},()=>({contents:legacy,loader:'js'}));}}]});
-let css=(await Promise.all(['styles.css','heytea.css','card.css','archive.css','simple.css'].map(n=>readFile(join(root,n),'utf8')))).join('\n');
+let css=(await Promise.all(['styles.css','heytea.css','card.css','archive.css','journey.css'].map(n=>readFile(join(root,n),'utf8')))).join('\n');
 css=css.replace(/\binset\s*:\s*([^;}]+)/g,(_,raw)=>{const a=raw.trim().split(/\s+/),t=a[0],r=a[1]||t,b=a[2]||t,l=a[3]||r;return `top:${t};right:${r};bottom:${b};left:${l}`;})
  .replace(/font-size:clamp\(44px,4\.5vw,67px\)/g,'font-size:54px;font-size:clamp(44px,4.5vw,67px)')
  .replace(/font-size:clamp\(100px,10\.9vw,153px\)/g,'font-size:125px;font-size:clamp(100px,10.9vw,153px)')

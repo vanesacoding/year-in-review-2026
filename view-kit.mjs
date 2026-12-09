@@ -33,4 +33,3 @@ export function radar(s, size = '') {
   return `<svg class="radar ${size}" viewBox="0 0 360 350" role="img" aria-label="生活地图：黑色实线为满意度，绿色虚线为重要程度。未填写不作零分。详细分数见下方文字。"><g>${[.2, .4, .6, .8, 1].map(n => `<polygon class="radar-grid" points="${points(r * n)}"/>`).join('')}${axes.map((_, i) => { const [x, y] = xy(i, r); return `<path class="radar-axis" d="M${c},${c}L${x},${y}"/>`; }).join('')}</g>${poly('importance', 'importance')}${poly('satisfaction', 'satisfaction')}${axes.map((d, i) => { const [x, y] = xy(i, r + 37); return `<text x="${x}" y="${y + 5}" text-anchor="middle" class="radar-label">${esc(domainName(s, d.id).slice(0, 8))}</text>`; }).join('')}<text x="185" y="184" class="radar-zero">0</text><text x="186" y="70" class="radar-zero">10</text></svg>`;
 }
 export const legend = '<div class="chart-legend"><span><i class="legend-satisfaction"></i>满意度</span><span><i class="legend-importance"></i>重要程度</span></div>';
-

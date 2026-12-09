@@ -25,7 +25,7 @@ const numeric = (value, min, max) => Number.isInteger(value) && value >= min && 
 
 export function createState() {
   return {
-    schemaVersion: 1, year: YEAR, step: 1, updatedAt: '', weather: [], energy: null, archive: emptyArchive(),
+    schemaVersion: 1, journeyVersion: 2, year: YEAR, step: 1, updatedAt: '', weather: [], energy: null, archive: emptyArchive(),
     ratings: Object.fromEntries(DOMAINS.map(d => [d.id, { satisfaction: null, importance: null, excluded: false, label: '' }])),
     reading: '',
     bright: { text: '', domain: '', strengths: [] },
@@ -38,6 +38,8 @@ export function normalizeState(raw) {
   if (!raw || raw.schemaVersion !== 1 || raw.year !== YEAR) throw new Error('这不是一份可识别的 2026 年回顾备份。');
   const s = createState();
   s.step = numeric(raw.step, 1, 4) || 1;
+  // Earlier journeys opened with the radar; preserve the saved chapter when reordering.
+  if (raw.journeyVersion !== 2 && s.step <= 2) s.step = 3 - s.step;
   s.updatedAt = text(raw.updatedAt, 40);
   s.archive = normalizeArchive(raw.archive);
   s.weather = options(raw.weather, WEATHER, 3);

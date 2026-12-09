@@ -1,10 +1,11 @@
 import { browserDownload, requestPrint } from './platform-web.mjs';
 import { renderLongImage } from './long-image.mjs';
+import { activeMoment, activeDomain, hasMoment, MEMORY_CUES, connectBlankReflection } from './journey-model.mjs';
 import { metricResult } from './archive-data.mjs';
 import { hydratePhotos, connectPhotos, storePhoto } from './photo-store.mjs';
 import { isMiniTool, readLocal, writeLocal, saveImage, adaptNativeInsets } from './platform.mjs';
 import { reviewEntryUrl } from './review-card.mjs';
-import { STORAGE_KEY, createState, normalizeState, exampleState, hasInput, reportText } from './core.mjs';
+import { STORAGE_KEY, createState, normalizeState, exampleState, hasInput, reportText, DOMAINS, buildReport } from './core.mjs';
 import { renderHome, renderStep, renderReport, renderCardPage } from './views.mjs';
 import { initShare, handleShareAction, handleShareInput, loadPublicStory, loadTextStory, handleStoryKeys, leaveStory } from './share.mjs';
 
@@ -12,7 +13,8 @@ const main = document.querySelector('#main');
 let state = createState(), route = 'home', sample = false, toastTimer;
 let ownState = state, storageReadFailed = false;
 let longOptions={map:true},longBlob=null,longKey='',longUrl='',longRevision=0,longBusy=false,longTask=null,longTaskKey='';
-const ui={domain:'',moment:0,memoryView:'memories',shift:0,report:1,reportMem:'memories',reportPage:0};
+const ui={domain:'',moment:0,memoryView:'memories',memoryStage:'write',memoryPage:0,cue:0,mapStage:'rate',shift:0,report:1};
+const preparedReflections=new Set();
 function save() {
   if (sample) return;
   state.updatedAt = new Date().toISOString(); ownState = state;
@@ -23,6 +25,7 @@ function save() {
 function render(focus = true) {
   main.innerHTML = route === 'home' ? renderHome(state) : route === 'review' ? renderStep(state, state.step, ui) : route === 'report' ? renderReport(state, sample, ui) : route === 'card' ? renderCardPage(state, sample, longOptions) : '<div class="loading-state">正在打开这一年的故事…</div>';
   document.body.dataset.view = route;
+  main.classList.toggle('page-turn',focus);
   document.body.classList.toggle('in-minitool',isMiniTool());
   hydratePhotos(state).then(()=>{connectPhotos(main);});
   if(isMiniTool())main.querySelectorAll('[data-action=import],[data-action=backup],[data-action=print],[data-action=download-text]').forEach(el=>el.hidden=true);
@@ -38,7 +41,7 @@ function refresh(key) {
 function navigate(next, step, push = true) {
   leaveStory();
   if(next!=='card'){longRevision++;if(longUrl){URL.revokeObjectURL(longUrl);longUrl='';}}
-  if(next==='review')ui.domain='';
+  if(next==='review'&&Number(step)===3)connectBlankReflection(state,ui.shift,ui,preparedReflections);
   route = next;
   if (step) { state.step = Math.max(1, Math.min(4, Number(step))); if (!sample) save(); }
   if (push) history.pushState(null, '', `#${sample && next === 'report' ? 'example' : sample && next === 'card' ? 'card-example' : next === 'review' ? `review/${state.step}` : next}`);
@@ -96,8 +99,8 @@ function newMoment(month=null,tag='值得记住'){
 }
 function addMoment(month=null,tag='值得记住'){
   if(state.archive.moments.length>=12){notify('最多留 12 个瞬间，挑最想记住的就好。');return;}
-  state.archive.moments.push(newMoment(month,tag));ui.moment=state.archive.moments.length-1;ui.memoryView='memories';save();
-  if(route!=='review'||state.step!==2)navigate('review',2);else refresh();
+  state.archive.moments.push(newMoment(month,tag));ui.moment=state.archive.moments.length-1;ui.memoryView='memories';ui.memoryStage='write';ui.cue=0;save();
+  if(route!=='review'||state.step!==1)navigate('review',1);else refresh();
   main.querySelector(`#moment-text-${state.archive.moments.length-1}`)?.focus();
 }
 async function archiveAction(action,el){
@@ -109,8 +112,8 @@ async function archiveAction(action,el){
   else if(action==='next-word'){const word=el.dataset.value;if(a.nextWords.includes(word))a.nextWords=a.nextWords.filter(v=>v!==word);else if(a.nextWords.length<3)a.nextWords.push(word);else{notify('最多选三个词，留一点空间给未知。');return;}save();refresh();}
   else if(action==='add-metric'){if(a.metrics.length<3)a.metrics.push({kind:'move',amount:null,target:null});save();refresh();}
   else if(action==='remove-metric'){a.metrics.splice(index,1);save();refresh();}
-  else if(action==='add-shift'){if(a.shifts.length<3)a.shifts.push({before:'',after:'',status:'',momentId:''});ui.shift=a.shifts.length-1;save();refresh();}
-  else if(action==='remove-shift'){a.shifts.splice(index,1);ui.shift=Math.max(0,Math.min(ui.shift,a.shifts.length-1));save();refresh();}
+  else if(action==='add-shift'){if(a.shifts.length<3)a.shifts.push({before:'',after:'',status:'',momentId:''});ui.shift=a.shifts.length-1;connectBlankReflection(state,ui.shift,ui,preparedReflections);save();refresh();}
+  else if(action==='remove-shift'){a.shifts.splice(index,1);ui.shift=Math.max(0,Math.min(ui.shift,a.shifts.length-1));preparedReflections.clear();save();refresh();}
   else if(action==='reuse'){const m=a.moments.find(v=>v.id===el.dataset.id);if(m){state[el.dataset.kind].text=m.text;save();refresh();notify('这个片段已带入，不用再写一遍。');}}
 }
 let photoIndex=null;
@@ -131,20 +134,52 @@ function archiveInput(el){
 document.addEventListener('click', async event => {
   const element = event.target.closest('[data-action]');
   if (!element) {
-    if (event.target.closest('.brand')) { event.preventDefault(); restoreOwn(); navigate('home'); }
+    if (event.target.closest('.brand')) { event.preventDefault(); restoreOwn(); navigate('review',1); }
     return;
   }
   const action = element.dataset.action;
-  if(action==='ui'){const {key,value}=element.dataset;if(Object.prototype.hasOwnProperty.call(ui,key)){ui[key]=['moment','shift','report','reportPage'].includes(key)?Number(value):value;refresh();}return;}
+  if(action==='ui'){
+    const {key,value}=element.dataset;
+    if(Object.prototype.hasOwnProperty.call(ui,key)){
+      ui[key]=['moment','shift','report','memoryPage','cue'].includes(key)?Number(value):value;
+      if(key==='domain')ui.mapStage='rate';
+      if(key==='memoryView')ui.memoryPage=0;
+      if(key==='shift')connectBlankReflection(state,ui.shift,ui,preparedReflections);
+      if(key==='report'&&route==='card'){navigate('report');return;}
+      refresh();
+    }
+    return;
+  }
+  if(action==='memory-cue'){ui.cue=(ui.cue+1)%MEMORY_CUES.length;refresh();return;}
+  if(action==='memory-keep'){
+    if(!hasMoment(activeMoment(state,ui).moment)){notify('写一句或选张照片就好，也可以先跳过这一章。');return;}
+    ui.memoryStage='honor';save();render();window.scrollTo({top:0,behavior:'instant'});return;
+  }
+  if(action==='memory-edit'){
+    if(sample){restoreOwn();navigate('review',1);return;}
+    ui.moment=Number(element.dataset.index)||0;ui.memoryStage='write';navigate('review',1);return;
+  }
+  if(action==='domain-next'||action==='domain-previous'){
+    const index=DOMAINS.findIndex(d=>d.id===activeDomain(state,ui).id),next=index+(action==='domain-next'?1:-1);
+    if(next>5)ui.mapStage='overview';else{ui.domain=DOMAINS[Math.max(0,next)].id;ui.mapStage='rate';}
+    render();window.scrollTo({top:0,behavior:'instant'});return;
+  }
+  if(action==='map-overview'){ui.mapStage='overview';render();window.scrollTo({top:0,behavior:'instant'});return;}
+  if(action==='reflection-status'){
+    const p=state.archive.shifts[Number(element.dataset.index)];if(p)p.status=p.status===element.dataset.value?'':element.dataset.value;
+    save();refresh();return;
+  }
+  if(action==='use-suggestion'){state.action=buildReport(state).action;save();refresh();return;}
+  if(action==='report-next'){ui.report=Math.min(4,ui.report+1);render();window.scrollTo({top:0,behavior:'instant'});return;}
   if(action.startsWith('archive-')){element.disabled=true;try{await archiveAction(action.slice(8),element);}catch(error){notify(error.message||error.errMsg||'这次没有成功，请再试一次。');}finally{element.disabled=false;}return;}
   if (action.startsWith('share-') || action.startsWith('story-')) { await handleShareAction(action, element); return; }
-  if (action === 'start') { restoreOwn(); navigate('review', hasInput(state) ? state.step : 1); }
-  else if (action === 'home') { restoreOwn(); navigate('home'); }
-  else if (action === 'example') { if (!sample) ownState = state; state = exampleState(); sample = true; navigate('report'); }
+  if (action === 'start') { restoreOwn();if(!hasInput(state)){ui.mapStage='rate';ui.domain='';ui.memoryStage='write';preparedReflections.clear();}navigate('review', hasInput(state) ? state.step : 1); }
+  else if (action === 'home') { restoreOwn(); navigate('review',1); }
+  else if (action === 'example') { if (!sample) ownState = state; state = exampleState(); sample = true; ui.report=1;ui.memoryView='memories';ui.memoryPage=0;navigate('report'); }
   else if (action === 'next') navigate('review', state.step + 1);
   else if (action === 'previous') navigate('review', state.step - 1);
   else if (action === 'step') { if (sample) restoreOwn(); navigate('review', element.dataset.step); }
-  else if (action === 'report') { if (!sample) save(); navigate('report'); }
+  else if (action === 'report') { if (!sample) save();ui.report=1;ui.memoryView='memories';ui.memoryPage=0;navigate('report'); }
   else if (action === 'edit-report' || action === 'edit-plan') { restoreOwn(); navigate('review', action === 'edit-plan' ? 4 : Number(element.dataset.step)||Number(ui.report)||1); }
   else if (action === 'choice') {
     const { field, value } = element.dataset;
@@ -163,7 +198,7 @@ document.addEventListener('click', async event => {
   else if (action === 'close-dialog') document.querySelector('#info-dialog').close();
   else if (action === 'reset') document.querySelector('#reset-dialog').showModal();
   else if (action === 'cancel-reset') document.querySelector('#reset-dialog').close();
-  else if (action === 'confirm-reset') { state = createState(); ownState = state; sample = false; storageReadFailed=false;save(); document.querySelector('#reset-dialog').close(); navigate('review', 1); notify('已经翻到新的一页。旧版照片草稿仍保存在本机。'); }
+  else if (action === 'confirm-reset') { state = createState(); ownState = state; sample = false; storageReadFailed=false;preparedReflections.clear();ui.memoryStage='write';ui.mapStage='rate';ui.domain='';save(); document.querySelector('#reset-dialog').close(); navigate('review', 1); notify('已经翻到新的一页。旧版照片草稿仍保存在本机。'); }
   else if (action === 'backup') download(JSON.stringify(state, null, 2), `见年-2026-记录${sample ? '-示例' : ''}.json`, 'application/json');
   else if (action === 'download-text') download(reportText(state, sample), `见年-2026-回顾${sample ? '-示例' : ''}.txt`);
   else if (action === 'card' || action === 'download-card') navigate('card');
@@ -198,7 +233,7 @@ document.querySelector('#import-file').addEventListener('change', async event =>
     if (file.size > 200000) throw new Error('备份文件过大，请选择见年导出的记录文件。');
     const imported = normalizeState(JSON.parse(await file.text()));
     if (hasInput(ownState)) download(JSON.stringify(ownState, null, 2), '见年-2026-导入前备份.json', 'application/json');
-    sample = false; state = imported; ownState = state; save(); navigate('review', state.step); notify('记录已导入。原有记录已尝试下载备份。');
+    sample = false; state = imported; ownState = state;preparedReflections.clear();ui.moment=0;ui.shift=0;ui.memoryStage='write';ui.memoryView='memories';ui.memoryPage=0;ui.domain='';ui.mapStage=DOMAINS.filter(d=>!state.ratings[d.id].excluded).every(d=>state.ratings[d.id].satisfaction!==null&&state.ratings[d.id].importance!==null)?'overview':'rate';save();navigate('review',state.step); notify('记录已导入。原有记录已尝试下载备份。');
   } catch (error) { notify(error instanceof SyntaxError ? '文件格式不正确，请选择见年导出的 JSON 备份。' : error.message); }
   finally { event.target.value = ''; }
 });
@@ -209,13 +244,14 @@ function fromHash() {
   if (hash.startsWith('s=')) { route = 'public'; render(); initLegacyShare(); loadTextStory(hash.slice(2)); return; }
   if (hash === 'card-example' || hash === 'album-example') {if(!sample)ownState=state;sample=true;state=exampleState();longOptions={map:true};navigate('card',null,false);return;}
   if (hash === 'example') { if (!sample) ownState = state; sample = true; state = exampleState(); navigate('report', null, false); }
-  else { restoreOwn(); const match = hash.match(/^review\/([1-4])$/); navigate(match ? 'review' : hash === 'report' ? 'report' : hash === 'card' ? 'card' : 'home', match?.[1], false); }
+  else { restoreOwn(); const match = hash.match(/^review\/([1-4])$/); navigate(hash === 'report' ? 'report' : hash === 'card' ? 'card' : 'review', match?.[1] || state.step, false); }
 }
 window.addEventListener('popstate', fromHash);
 window.addEventListener('keydown', handleStoryKeys);
 async function boot(){
   adaptNativeInsets();
-  try{const saved=await readLocal(STORAGE_KEY);if(saved)state=normalizeState(JSON.parse(saved));ownState=state;}
+  try{const saved=await readLocal(STORAGE_KEY);if(saved)state=normalizeState(JSON.parse(saved));ownState=state;
+    if(DOMAINS.filter(d=>!state.ratings[d.id].excluded).every(d=>state.ratings[d.id].satisfaction!==null&&state.ratings[d.id].importance!==null))ui.mapStage='overview';}
   catch{storageReadFailed=true;}
   const publicId = new URL(location.href).searchParams.get('story');
   if(publicId){route='public';render();initLegacyShare();loadPublicStory(publicId);}else fromHash();

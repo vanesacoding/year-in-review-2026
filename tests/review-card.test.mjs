@@ -8,9 +8,9 @@ import { renderHome, renderReport, renderCardPage } from '../views.mjs';
 
 test('the four-step review leads to one detailed long image',()=>{
   const s=exampleState(),home=renderHome(s),report=renderReport(s);
-  for(const label of ['角色面板','年度经历','想法变了','下一章'])assert.ok(home.includes(label));
-  assert.match(home,/data-action="start"[^>]*>(开始|继续)我的回顾/);
-  assert.match(report,/data-action="card"/);assert.ok(report.includes('生成回顾长图'));
+  for(const label of ['找回记忆','看看生活','想法变了','续写下一章'])assert.ok(home.includes(label));
+  assert.match(home,/data-action="memory-keep"/);assert.match(home,/data-archive-input="moments\.0\.text"/);
+  const ending=renderReport(s,false,{report:4});assert.match(ending,/data-action="card"/);assert.ok(ending.includes('回顾长图'));
   assert.doesNotMatch(home+report,/九宫格|save-grid|share-editor/);
   assert.doesNotMatch(report,/data-input="ratings\./);
 });

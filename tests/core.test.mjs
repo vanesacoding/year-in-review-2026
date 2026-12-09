@@ -40,7 +40,7 @@ test('renamed domains receive generic actions instead of the old category advice
 });
 test('hostile imported fields are escaped in reports and input values', () => {
   const s = exampleState(); s.title = '<img src=x onerror=alert(1)>'; s.bright.text = '</textarea><script>x</script>'; s.ratings.body.label = '"><img>';
-  const html = renderReport(s) + renderReport(s,false,{report:2}) + renderStep(s, 2);
+  const html = renderReport(s) + renderReport(s,false,{report:2}) + renderStep(s, 1);
   assert.ok(!html.includes('<script>')); assert.ok(!html.includes('<img src=x')); assert.ok(html.includes('&lt;script&gt;'));
 });
 test('backup parsing validates schema and filters unsupported data', () => {

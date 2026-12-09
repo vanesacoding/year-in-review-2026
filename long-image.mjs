@@ -38,19 +38,19 @@ function chapter(c,n,title,y){rule(c,y);label(c,n,80,y+68,24);text(c,title,150,y
 function plan(c,d){
   const blocks=[];let y=0;const add=(kind,height,extra={})=>{blocks.push({kind,y,height,...extra});y+=height;};
   add('cover',470+textHeight(c,d.title,920,52)+(d.keywords.length?65:0));
-  add('chapter',135,{number:'01',title:'角色面板 · 这一年的生活'});
-  if(d.map&&d.ratings.some(r=>!r.excluded&&(r.satisfaction!==null||r.importance!==null)))add('radar',580);
-  if(d.map){for(const r of d.ratings)add('rating',Math.max(88,72+(r.evidence?textHeight(c,r.evidence,690,25):0)),{rating:r});}
-  else add('note',100,{value:'生活评分留在自己的完整回顾里。'});
-  if(d.role)add('note',80,{value:'我给今年的自己选的称号：'+d.role});
-  for(const n of d.numbers)add('number',140,{number:n});
-  add('chapter',135,{number:'02',title:'年度经历 · 值得留下的日子'});
+  add('chapter',135,{number:'01',title:'年度经历 · 这些瞬间，我想留下'});
   if(!d.moments.length)add('note',100,{value:'这一页，留给以后想起来的一个瞬间。'});
   for(let i=0;i<d.moments.length;i+=2){const items=d.moments.slice(i,i+2);const card=m=>52+((m.photo||m.demo)?310:0)+textHeight(c,m.text||'一张想留下的照片。',410,28)+(m.how?35+textHeight(c,'我做了：'+m.how,410,24):0)+35;add('memories',Math.max(...items.map(card))+38,{items});}
   if(d.achievements.length){add('subheading',105,{title:`成就墙 · ${d.achievements.length} 件值得认可的事`});for(const m of d.achievements)add('achievement',Math.max(155,125+textHeight(c,achievementLabel(m),755,28)),{moment:m});}
   if(d.strengths.length)add('note',80,{value:'我认出的力量：'+d.strengths.join(' · ')});
   if(d.lessons.length)add('note',80,{value:'想带走的体会：'+d.lessons.join(' · ')});
   if(d.supports.length)add('note',80,{value:'感谢这些支持：'+d.supports.join(' · ')});
+  add('chapter',135,{number:'02',title:'角色面板 · 这些日子里的我'});
+  if(d.map&&d.ratings.some(r=>!r.excluded&&(r.satisfaction!==null||r.importance!==null)))add('radar',580);
+  if(d.map){for(const r of d.ratings)add('rating',Math.max(88,72+(r.evidence?textHeight(c,r.evidence,690,25):0)),{rating:r});}
+  else add('note',100,{value:'生活评分留在自己的完整回顾里。'});
+  if(d.role)add('note',80,{value:'我给今年的自己选的称号：'+d.role});
+  for(const n of d.numbers)add('number',140,{number:n});
   add('chapter',135,{number:'03',title:'想法变了 · 这一年教会我的'});
   if(!d.changes.length)add('note',100,{value:'还没有想通的事，也可以慢慢来。'});
   for(const p of d.changes)add('change',200+textHeight(c,p.before,870,28)+textHeight(c,p.after,870,34)+(p.status?45:0),{change:p});
@@ -65,10 +65,10 @@ function plan(c,d){
   add('footer',405);return {blocks,height:Math.ceil(y+25)};
 }
 async function drawPhoto(c,m,x,y,w,h){const src=photoSource(m);c.fillStyle=PALE;c.fillRect(x,y,w,h);if(!src){label(c,m.photo?'照片暂未读取':'一张想留下的照片',x+30,y+65,23);return;}try{const image=await new Promise((resolve,reject)=>{const im=new Image();im.onload=()=>resolve(im);im.onerror=reject;im.src=src;});const ratio=Math.max(w/image.naturalWidth,h/image.naturalHeight),sw=w/ratio,sh=h/ratio;c.drawImage(image,(image.naturalWidth-sw)/2,(image.naturalHeight-sh)/2,sw,sh,x,y,w,h);}catch{label(c,'照片暂未读取',x+30,y+65,23);}}
-function drawRadar(c,ratings,y){const cx=540,cy=y+267,r=165,xy=(i,n)=>[cx+Math.sin(i*Math.PI/3)*n,cy-Math.cos(i*Math.PI/3)*n];
-  for(const n of [.2,.4,.6,.8,1]){c.strokeStyle=LINE;c.lineWidth=2;c.beginPath();ratings.forEach((_,i)=>{const p=xy(i,r*n);i?c.lineTo(...p):c.moveTo(...p);});c.closePath();c.stroke();}
-  for(const [field,color,dashed,multiplier]of [['importance',GREEN,true,3],['satisfaction',INK,false,1]]){const known=ratings.filter(d=>!d.excluded&&d[field]!==null);c.strokeStyle=color;c.fillStyle=color;c.lineWidth=4;c.setLineDash(dashed?[10,8]:[]);if(known.length===6){c.beginPath();ratings.forEach((d,i)=>{const p=xy(i,r*d[field]*multiplier/10);i?c.lineTo(...p):c.moveTo(...p);});c.closePath();c.stroke();}c.setLineDash([]);ratings.forEach((d,i)=>{if(!d.excluded&&d[field]!==null){const [x,py]=xy(i,r*d[field]*multiplier/10);c.beginPath();c.arc(x,py,5,0,Math.PI*2);c.fill();}});}
-  ratings.forEach((d,i)=>{const [x,py]=xy(i,r+80);c.textAlign='center';label(c,d.name.slice(0,9),x,py,25);});c.textAlign='left';label(c,'黑色：满意度 0–10   ·   绿色：重要程度 3 / 6 / 9',180,y+555,23);
+function drawRadar(c,ratings,y){const included=ratings.filter(d=>!d.excluded),axes=included.length>=3?included:ratings,cx=540,cy=y+267,r=165,xy=(i,n)=>[cx+Math.sin(i*Math.PI*2/axes.length)*n,cy-Math.cos(i*Math.PI*2/axes.length)*n];
+  for(const n of [.2,.4,.6,.8,1]){c.strokeStyle=LINE;c.lineWidth=2;c.beginPath();axes.forEach((_,i)=>{const p=xy(i,r*n);i?c.lineTo(...p):c.moveTo(...p);});c.closePath();c.stroke();}
+  for(const [field,color,dashed,multiplier]of [['importance',GREEN,true,3],['satisfaction',INK,false,1]]){const known=axes.filter(d=>!d.excluded&&d[field]!==null);c.strokeStyle=color;c.fillStyle=color;c.lineWidth=4;c.setLineDash(dashed?[10,8]:[]);if(known.length===axes.length&&included.length>=3){c.beginPath();axes.forEach((d,i)=>{const p=xy(i,r*d[field]*multiplier/10);i?c.lineTo(...p):c.moveTo(...p);});c.closePath();c.stroke();}c.setLineDash([]);axes.forEach((d,i)=>{if(!d.excluded&&d[field]!==null){const [x,py]=xy(i,r*d[field]*multiplier/10);c.beginPath();c.arc(x,py,5,0,Math.PI*2);c.fill();}});}
+  axes.forEach((d,i)=>{const [x,py]=xy(i,r+80);c.textAlign='center';label(c,d.name.slice(0,9),x,py,25);});c.textAlign='left';label(c,'黑色：满意度 0–10   ·   绿色：重要程度 3 / 6 / 9',180,y+555,23);
 }
 function drawQr(c,url,x,y,size){const qr=makeQr(url),n=qr.getModuleCount(),cell=Math.max(1,Math.floor(size/(n+8)));c.fillStyle='#fff';c.fillRect(x,y,cell*(n+8),cell*(n+8));c.fillStyle='#151815';for(let r=0;r<n;r++)for(let col=0;col<n;col++)if(qr.isDark(r,col))c.fillRect(x+(col+4)*cell,y+(r+4)*cell,cell,cell);}
 export async function renderLongImage(state,options={}, {entryUrl=REVIEW_ENTRY,sample=false}={}){

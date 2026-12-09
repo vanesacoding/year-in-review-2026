@@ -35,11 +35,11 @@ test('unfilled scores stay unknown, zero stays zero and a suggested action stays
 
 test('each editing screen opens one item at a time and report chapters do not become another long form',()=>{
   const s=exampleState();
-  const memories=renderStep(s,2,{moment:0}),shifts=renderStep(s,3,{shift:0});
-  assert.equal((memories.match(/class="single-memory-editor"/g)||[]).length,1);
+  const memories=renderStep(s,1,{moment:0}),shifts=renderStep(s,3,{shift:0});
+  assert.equal((memories.match(/class="memory-writing single-memory-editor"/g)||[]).length,1);
   assert.equal((memories.match(/data-archive-input="moments\.\d+\.text"/g)||[]).length,1);
   assert.equal((shifts.match(/data-archive-input="shifts\.\d+\.before"/g)||[]).length,1);
-  const map=renderReport(s,false,{report:1});
+  const map=renderReport(s,false,{report:2});
   assert.doesNotMatch(map,/data-input="ratings\.|single-memory-editor|change-report/);
   const changes=renderReport(s,false,{report:3});assert.doesNotMatch(changes,/rating-sheet|report-photo-grid/);
 });
