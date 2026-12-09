@@ -4,7 +4,8 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "test": "node --test tests/*.test.mjs",
+    "test": "node scripts/sync-questions.mjs --check && node --test tests/*.test.mjs",
+    "sync:questions": "node scripts/sync-questions.mjs",
     "build": "node scripts/build.mjs",
     "dev": "node scripts/serve.mjs",
     "build:minitool": "node scripts/build-minitool.mjs",

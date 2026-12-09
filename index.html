@@ -3,31 +3,28 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <meta name="theme-color" content="#ffffff">
-  <meta name="description" content="从一个记得的瞬间开始，翻完属于你的2026。看见生活的全貌、自己的力量，以及2027年值得迈出的一小步。免费，无需登录，记录保存在本机。">
-  <title>见年 · 翻完我的2026</title>
+  <meta name="theme-color" content="#f7f5ef">
+  <meta name="description" content="20个选择，慢慢看见2026年的自己。个人、好友、家人年度回顾与年度9图，生成专属总结和分享长图。无需登录，记录保存在本机。">
+  <title>我的2026年终总结</title>
   <link rel="icon" href="./icon.svg" type="image/svg+xml">
-  <link rel="stylesheet" href="./styles.css">
-  <link rel="stylesheet" href="./share.css">
-  <link rel="stylesheet" href="./heytea.css">
-  <link rel="stylesheet" href="./card.css">
-  <link rel="stylesheet" href="./archive.css">
-  <link rel="stylesheet" href="./journey.css">
+  <link rel="stylesheet" href="./questions.css">
   <script src="./vendor/qrcode.js" defer></script>
-  <script type="module" src="./app.mjs"></script>
+  <script type="module" src="./question-app.mjs"></script>
 </head>
 <body>
   <a href="#main" class="skip-link">跳到主要内容</a>
   <header class="site-header">
-    <a class="brand" href="#" aria-label="见年，回到首页"><span class="brand-mark" aria-hidden="true">见</span><span>见年<span class="brand-en">YEAR IN VIEW</span></span></a>
-    <div class="header-right"><span class="edition">2026 年度回顾</span><button class="privacy-button" type="button" data-action="privacy"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="10" width="14" height="11" rx="3"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/></svg><span id="save-state">本机自动保存</span></button></div>
+    <a class="brand" href="#home/personal" data-q-action="home" aria-label="我的2026，回到首页"><span class="q-brand-mark" aria-hidden="true">20<br>26</span><span>我的2026年终总结</span></a>
+    <button class="privacy-button" type="button" data-action="privacy" data-q-action="privacy"><span class="q-save-dot" aria-hidden="true"></span><span id="save-state">正在打开本机记录…</span></button>
   </header>
-  <main id="main" tabindex="-1"><section class="startup-shell"><p>见年 · 我的 2026 年度小册</p><h1>这一年，哪个瞬间<br>你还记得？</h1><p>从照片或一句话开始，先留住那一天。</p><p role="status">正在打开本机小册…<br>若长时间没有就绪，请退出后重新打开。</p></section></main>
-  <footer class="site-footer"><span>给每一种努力生活的方式，留一页。</span><span class="footer-year">2026 → 2027</span></footer>
+  <main id="main" tabindex="-1"><section class="q-cover"><div class="q-cover-copy"><p class="q-eyebrow">2026 / 写给自己的一年</p><h1>我的2026，<br>原来是这样。</h1><p class="q-cover-description">20个选择，慢慢看见这一年的自己。</p><p class="q-soft-note" role="status">正在打开你的回顾。若长时间没有就绪，请退出后重新打开。</p><button type="button" class="q-button q-primary" disabled>正在准备20问…</button></div></section></main>
+  <footer class="site-footer"><span>给普通却属于自己的日子，留一页。</span><span>2026 → 2027</span></footer>
   <div id="toast" class="toast" role="status" aria-live="polite"></div>
-  <dialog id="info-dialog" class="info-dialog"><div id="dialog-content"></div><button class="button primary dialog-close" data-action="close-dialog" type="button">知道了</button></dialog>
+  <dialog id="info-dialog" class="info-dialog"><div id="dialog-content"></div><button class="q-button q-primary dialog-close" data-action="close-dialog" data-q-action="close-dialog" type="button">知道了</button></dialog>
+  <dialog id="q-reset-dialog" class="info-dialog"><h2>重新回顾这一页？</h2><p id="q-reset-description"></p><div class="dialog-actions"><button type="button" class="q-button" data-q-action="cancel-reset">保留记录</button><button type="button" class="q-button q-primary" data-q-action="confirm-reset">重新开始</button></div></dialog>
   <dialog id="reset-dialog" class="info-dialog"><p class="eyebrow">重新开始</p><h2>为新的一页腾出位置？</h2><p>这会清除当前浏览器里回顾的评分与文字。旧版照片草稿会保留在本机。</p><div class="dialog-actions"><button type="button" class="button secondary" data-action="cancel-reset">保留记录</button><button type="button" class="button danger" data-action="confirm-reset">清空回顾并重新开始</button></div></dialog>
   <input type="file" id="import-file" accept=".json,application/json" hidden>
+  <input type="file" id="q-photo-input" accept="image/*" multiple hidden>
   <noscript><div class="noscript">这份交互回顾需要启用 JavaScript。你的记录只会保存在当前浏览器。</div></noscript>
 </body>
 </html>
