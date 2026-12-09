@@ -4,16 +4,24 @@ import { browserRead, browserWrite } from './platform-web.mjs';
 export const isMiniTool = () => (typeof __MINITOOL_BUILD__ !== 'undefined' && __MINITOOL_BUILD__) || !!globalThis.window?.xhs?.miniTool;
 let launchPromise;
 function bounded(promise){return new Promise((resolve,reject)=>{const timer=setTimeout(()=>reject(new Error('本机操作暂未完成，请保留本页后重试。')),8000);Promise.resolve(promise).then(v=>{clearTimeout(timer);resolve(v);},e=>{clearTimeout(timer);reject(e);});});}
+function buildVersion(options){
+  const raw=options?.miniToolEnv?.buildVersion;
+  return (typeof raw==='number'||typeof raw==='string')&&/^[1-9]\d{6,}$/.test(String(raw))&&Number.isSafeInteger(Number(raw))?Number(raw):null;
+}
 async function launch() {
   const xhs = globalThis.window?.xhs;
-  if (xhs?.launchOptions?.miniToolEnv?.buildVersion) return xhs.launchOptions;
-  if (!launchPromise) launchPromise = xhs?.miniTool?.getLaunchOptions ? bounded(xhs.miniTool.getLaunchOptions()).catch(() => null) : Promise.resolve(null);
+  if (buildVersion(xhs?.launchOptions)!==null) return xhs.launchOptions;
+  if (!launchPromise) launchPromise = typeof xhs?.miniTool?.getLaunchOptions==='function'
+    ? bounded(Promise.resolve().then(()=>xhs.miniTool.getLaunchOptions())).catch(() => null) : Promise.resolve(null);
   return launchPromise;
 }
+async function nativeClientVersion(){
+  const raw=buildVersion(await launch());
+  if(raw===null)throw new Error('暂时无法确认小红书版本，请重新打开小工具后再试。');
+  return Math.floor(raw/1000);
+}
 export async function nativeApi(methods, minimum = 0) {
-  const options = await launch(), raw = options?.miniToolEnv?.buildVersion;
-  const valid = /^[1-9]\d{6,}$/.test(String(raw)) && Number.isSafeInteger(Number(raw));
-  if (minimum && (!valid || Math.floor(Number(raw) / 1000) < minimum)) throw new Error('当前小红书版本暂不支持此操作，请升级后重试。');
+  if (minimum && await nativeClientVersion()<minimum) throw new Error('当前小红书版本暂不支持此操作，请升级后重试。');
   const api = globalThis.window?.xhs?.miniTool;
   if (!api || methods.some(m => typeof api[m] !== 'function')) throw new Error('当前环境暂不支持此操作，输入仍保留在本页。');
   return api;
@@ -40,10 +48,29 @@ export function blobData(blob) {
 }
 export async function saveImage(blob, filename, browserDownload) {
   if (!isMiniTool()) { browserDownload(blob,filename); return 'download'; }
-  const api = await nativeApi(['saveImageToPhotosAlbum','writeTempFile'],9420);
-  const {filePath} = await api.writeTempFile({data:await blobData(blob)});
-  if (!filePath) throw new Error('图片准备失败，请再试一次。');
-  await api.saveImageToPhotosAlbum({filePath}); return 'album';
+  const modern=await nativeClientVersion()>=9560;
+  const method=modern?'saveMediaToPhotosAlbum':'saveImageToPhotosAlbum';
+  const api = await nativeApi([method,'writeTempFile'],modern?9560:9420);
+  try{
+    const temporary=await bounded(api.writeTempFile({data:await blobData(blob)}));
+    const filePath=temporary?.filePath;
+    if(typeof filePath!=='string'||!filePath.trim())throw new Error('图片准备失败，请再试一次。');
+    if(modern){
+      const result=await api.saveMediaToPhotosAlbum({items:[{type:'image',filePath}]});
+      const item=result?.results?.[0];
+      if(result?.errMsg!=='saveMediaToPhotosAlbum:ok'||!Array.isArray(result.results)||result.results.length!==1||item?.index!==0||item.errCode!==0){
+        const error=new Error('这张长图还没保存成功，请保留本页后再试。');error.errCode=item?.errCode;throw error;
+      }
+    }else{
+      const result=await api.saveImageToPhotosAlbum({filePath});
+      if(result?.errMsg!=='saveImageToPhotosAlbum:ok')throw new Error('相册保存未确认，请保留本页后再试。');
+    }
+    return 'album';
+  }catch(error){
+    if(error?.errCode===20001)throw new Error('未获得相册权限。图片仍留在本页，允许保存后可以再试。');
+    if(error instanceof Error)throw error;
+    throw new Error('长图暂时没能存进相册，请保留本页后再试。');
+  }
 }
 export async function postImages(blobs, title, content) {
   const api = await nativeApi(['postNote','writeTempFile'],9430);
@@ -60,6 +87,8 @@ export async function adaptNativeInsets(){
     const rects=visible(buttons.capsule)?[buttons.capsule]:[buttons.back,buttons.me,buttons.share].filter(visible);
     const top=rects.reduce((n,r)=>Math.max(n,r.bottom),Number(info?.safeArea?.top)||0);
     document.documentElement.style.setProperty('--native-header-top',Math.max(8,top+8)+'px');
+    if(Number.isFinite(info?.windowHeight)&&Number.isFinite(info?.safeArea?.bottom))
+      document.documentElement.style.setProperty('--safe-area-inset-bottom',Math.max(0,info.windowHeight-info.safeArea.bottom)+'px');
   }catch{/* Keep the CSS safe-area fallback without delaying the review. */}
 }
 export async function saveNativePhoto(id, data) {

@@ -11,16 +11,17 @@ import { initShare, handleShareAction, handleShareInput, loadPublicStory, loadTe
 
 const main = document.querySelector('#main');
 let state = createState(), route = 'home', sample = false, toastTimer;
-let ownState = state, storageReadFailed = false;
+let ownState = state, storageReadFailed = false, saveRevision = 0;
 let longOptions={map:true},longBlob=null,longKey='',longUrl='',longRevision=0,longBusy=false,longTask=null,longTaskKey='';
 const ui={domain:'',moment:0,memoryView:'memories',memoryStage:'write',memoryPage:0,cue:0,mapStage:'rate',shift:0,report:1};
 const preparedReflections=new Set();
 function save() {
   if (sample) return;
+  const revision=++saveRevision;
   state.updatedAt = new Date().toISOString(); ownState = state;
   if(storageReadFailed){document.querySelector('#save-state').textContent='记录未保存，请保留本页';return;}
   document.querySelector('#save-state').textContent='正在保存…';
-  writeLocal(STORAGE_KEY,JSON.stringify(state)).then(()=>{document.querySelector('#save-state').textContent='已自动保存在本机';}).catch(()=>{document.querySelector('#save-state').textContent='保存未成功，请保留本页';});
+  writeLocal(STORAGE_KEY,JSON.stringify(state)).then(()=>{if(revision===saveRevision)document.querySelector('#save-state').textContent='已自动保存在本机';}).catch(()=>{if(revision===saveRevision)document.querySelector('#save-state').textContent='保存未成功，请保留本页';});
 }
 function render(focus = true) {
   main.innerHTML = route === 'home' ? renderHome(state) : route === 'review' ? renderStep(state, state.step, ui) : route === 'report' ? renderReport(state, sample, ui) : route === 'card' ? renderCardPage(state, sample, longOptions) : '<div class="loading-state">正在打开这一年的故事…</div>';
@@ -218,6 +219,7 @@ document.addEventListener('input', event => {
 document.addEventListener('change', async event => {
   if(event.target.id==='archive-photo-input'){
     const files=[...event.target.files],owner=state;let index=photoIndex;
+    if(!files.length)return;
     try{for(const file of files){if(index===null&&state.archive.moments.length>=12){notify('已达到 12 个瞬间，其余照片没有添加。');break;}notify('正在把照片收进本机存档…');const id=await storePhoto(file);if(owner!==state)return;
       if(index!==null){const m=state.archive.moments[index];if(m){m.photo=id;m.demo='';}index=null;break;}else{const m=newMoment();m.photo=id;state.archive.moments.push(m);ui.moment=state.archive.moments.length-1;}
     }save();refresh();notify('照片已留在本机，可以给它写一句故事。');}catch(error){save();refresh();notify(error.message);}
@@ -241,7 +243,7 @@ let legacyShareReady=false;
 function initLegacyShare(){if(legacyShareReady)return;legacyShareReady=true;initShare({ main, notify, download, go: () => navigate('home'), refresh: () => render(false), getState: () => ownState });}
 function fromHash() {
   const hash = location.hash.slice(1);
-  if (hash.startsWith('s=')) { route = 'public'; render(); initLegacyShare(); loadTextStory(hash.slice(2)); return; }
+  if (!isMiniTool() && hash.startsWith('s=')) { route = 'public'; render(); initLegacyShare(); loadTextStory(hash.slice(2)); return; }
   if (hash === 'card-example' || hash === 'album-example') {if(!sample)ownState=state;sample=true;state=exampleState();longOptions={map:true};navigate('card',null,false);return;}
   if (hash === 'example') { if (!sample) ownState = state; sample = true; state = exampleState(); navigate('report', null, false); }
   else { restoreOwn(); const match = hash.match(/^review\/([1-4])$/); navigate(hash === 'report' ? 'report' : hash === 'card' ? 'card' : 'review', match?.[1] || state.step, false); }
@@ -254,7 +256,7 @@ async function boot(){
     if(DOMAINS.filter(d=>!state.ratings[d.id].excluded).every(d=>state.ratings[d.id].satisfaction!==null&&state.ratings[d.id].importance!==null))ui.mapStage='overview';}
   catch{storageReadFailed=true;}
   const publicId = new URL(location.href).searchParams.get('story');
-  if(publicId){route='public';render();initLegacyShare();loadPublicStory(publicId);}else fromHash();
+  if(publicId&&!isMiniTool()){route='public';render();initLegacyShare();loadPublicStory(publicId);}else fromHash();
   if(storageReadFailed){document.querySelector('#save-state').textContent='读取未成功，请保留本页';notify('暂时没能读取本机记录。为保护原记录，本次输入不会覆盖旧存档。');}
 }
 boot();

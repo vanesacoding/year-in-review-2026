@@ -17,6 +17,8 @@ test('the real app supports skipping, memory recognition, six map sides, linked 
   const saved=()=>JSON.parse(localStorage.getItem(STORAGE_KEY));
   await import('../app.mjs?journey-integration');await tick();
   assert.match(document.querySelector('h1').textContent,/哪个瞬间/);
+  document.querySelector('#archive-photo-input').dispatchEvent(new w.Event('change',{bubbles:true}));await tick();
+  assert.doesNotMatch(document.querySelector('#toast').textContent,/照片已留在本机/);
   await click('[data-action="memory-cue"]');assert.match(document.querySelector('h1').textContent,/终于做到了/);
   assert.equal(saved()?.archive.moments.length||0,0);
 

@@ -38,8 +38,11 @@ npm run dev
 npm test
 npm run build
 npm run build:minitool
+npm run check:minitool
 ```
 
 `dev` 默认端口 4173，可设置 PORT。网页构建产物在 dist，推送 main 后自动检查和发布 GitHub Pages。小红书包输出到 `output/见年-2026-小红书小工具.zip`；构建只保留本地资源，输出面向 ES2017 / Chrome61 的经典脚本，移除网页专用存储、下载、剪贴板与旧故事网络能力。
 
 小工具的静态校验不替代创服平台模拟器、Android 和 iOS 真机扫码验证。平台端入口和实际权限以发布时的平台状态为准。
+
+小红书交付：上传ZIP、静态校验摘要、编译后SDK契约自检与[上传指南](docs/小红书上传指南.md)均输出到`output/`。9.56+采用统一媒体保存并逐项确认，平台模拟器与真机验证单独进行。

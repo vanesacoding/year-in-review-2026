@@ -152,3 +152,5 @@ body{background:#fff;color:var(--book-ink)}
 .book-question{position:relative}
 .book-question>.question-worker{position:absolute;right:5px;top:4px;width:48px;height:61px;opacity:.88;pointer-events:none}
 @media(max-width:850px){.book-question>.question-worker{right:2px;top:-20px;width:31px;height:36px}}
+
+.in-minitool .annual-book{min-height:0}
