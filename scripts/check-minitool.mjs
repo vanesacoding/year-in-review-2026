@@ -1,70 +1,14 @@
-import { readFile, writeFile } from 'node:fs/promises';
-import { runInContext } from 'node:vm';
-import { createHash } from 'node:crypto';
+import {readFile,writeFile} from 'node:fs/promises';
+import {runInContext} from 'node:vm';
+import {createHash} from 'node:crypto';
 import assert from 'node:assert/strict';
-import { JSDOM } from 'jsdom';
-const root=new URL('../minitool-dist/',import.meta.url);
-const [html,app,qr]=await Promise.all(['index.html','app.js','qrcode.js'].map(name=>readFile(new URL(name,root),'utf8')));
-assert.match(html,/<body class="in-minitool">/);
-assert.doesNotMatch(html,/type="module"|<iframe|<object|<script(?![^>]*src)[^>]*>\s*\S/);
-const tick=()=>new Promise(resolve=>setTimeout(resolve,0));
-const key='year-review-2026-questions-v2',legacyKey='jiannian-2026-v1',storage=new Map([[legacyKey,'OLD_RECORD_MUST_STAY']]);
-async function instance(failingRead=false){
- const dom=new JSDOM(html,{url:'https://container.test/index.html#questions/personal/1',runScripts:'outside-only'}),w=dom.window,calls=[];
- for(const name of ['localStorage','sessionStorage','indexedDB'])Object.defineProperty(w,name,{configurable:true,get(){throw new Error('Forbidden web storage: '+name);}});
- w.fetch=()=>assert.fail('Network access forbidden');w.scrollTo=()=>{};
- w.xhs={launchOptions:{miniToolEnv:{buildVersion:9560001}},miniTool:{
-  async getStorage({key}){calls.push('read');if(failingRead)throw new Error('Storage unavailable');return {errMsg:'getStorage:ok',data:storage.get(key)||''};},
-  async setStorage({key,data}){calls.push('write');storage.set(key,data);return {errMsg:'setStorage:ok'};},
-  async getWindowInfo(){return {windowHeight:844,safeArea:{top:24,bottom:810},menuButtons:{capsule:{bottom:62,width:110,height:32}}};}
- }};
- runInContext(qr,dom.getInternalVMContext());runInContext(app,dom.getInternalVMContext());for(let i=0;i<4;i++)await tick();
- const click=async selector=>{const el=w.document.querySelector(selector);assert.ok(el,selector);el.click();await tick();await tick();};
- const fill=async(selector,value)=>{const el=w.document.querySelector(selector);assert.ok(el,selector);el.value=value;el.dispatchEvent(new w.Event('input',{bubbles:true}));await tick();};
- const route=async hash=>{w.history.pushState(null,'','#'+hash);w.dispatchEvent(new w.PopStateEvent('popstate'));await tick();};
- return {dom,w,calls,click,fill,route};
-}
-const first=await instance();
-try{
- assert.ok(first.w.document.querySelector('[data-option="0"]'));
- assert.equal(first.w.document.documentElement.style.getPropertyValue('--native-header-top'),'70px');
- assert.equal(first.w.document.documentElement.style.getPropertyValue('--safe-area-inset-bottom'),'34px');
- await first.click('[data-option="0"]');await first.click('[data-q-action="next"]');
- await first.click('[data-option="0"]');
- await first.route('questions/personal/5');await first.click('[data-option="0"]');
- const saved=JSON.parse(storage.get(key));
- assert.equal(saved.drafts.personal.answers[5].selected[0],'很不满意');
- assert.equal(saved.drafts.personal.answers[1].selected[0],'工作或学习有变化');
- assert.equal(storage.get(legacyKey),'OLD_RECORD_MUST_STAY');
- await first.click('[data-q-action="home"]');assert.equal(first.w.document.querySelectorAll('.q-entry').length,3);assert.ok(first.w.document.querySelector('.q-album-shortcut'));await first.click('[data-mode="family"]');
- await first.click('[data-option="3"]');assert.equal(first.w.document.querySelector('[data-q-action="age"]'),null);
- await first.route('questions/family/7');assert.match(first.w.document.querySelector('h1').textContent,/确实收到过/);
- await first.click('[data-option="0"]');assert.equal(JSON.parse(storage.get(key)).drafts.family.age,undefined);assert.equal(JSON.parse(storage.get(key)).schemaVersion,2);
-}finally{first.dom.window.close();}
-const reopened=await instance();
-try{assert.equal(reopened.w.document.querySelector('[data-option="0"]').getAttribute('aria-checked'),'true');}
-finally{reopened.dom.window.close();}
-const beforeFailure=storage.get(key),failed=await instance(true);
-try{
- await failed.click('[data-option="1"]');
- assert.equal(storage.get(key),beforeFailure);assert.ok(!failed.calls.includes('write'));
- assert.match(failed.w.document.querySelector('#save-state').textContent,/未保存/);
-}finally{failed.dom.window.close();}
-const delayed=await instance(),pending=[];
-try{
- await delayed.route('questions/personal/11');
- delayed.w.xhs.miniTool.setStorage=({key,data})=>new Promise(resolve=>pending.push(()=>{storage.set(key,data);resolve({errMsg:'setStorage:ok'});}));
- await delayed.fill('#q-note','第一版输入');await delayed.fill('#q-note','最新一版输入');
- assert.equal(pending.length,1);pending.shift()();await tick();await tick();
- assert.match(delayed.w.document.querySelector('#save-state').textContent,/正在保存/);
- assert.equal(pending.length,1);pending.shift()();await tick();await tick();
- assert.match(delayed.w.document.querySelector('#save-state').textContent,/已保存/);
- assert.equal(JSON.parse(storage.get(key)).drafts.personal.answers[11].note,'最新一版输入');
-}finally{while(pending.length)pending.shift()();delayed.dom.window.close();}
-const zip=await readFile(new URL('../output/我的2026年终总结-小红书小工具.zip',import.meta.url));
-await writeFile(new URL('../output/小工具-接口契约自检.json',import.meta.url),JSON.stringify({
- status:'passed',kind:'SDK contract doubles only',zipSha256:createHash('sha256').update(zip).digest('hex'),
- checks:['classic-script questionnaire boot','native-only storage','logical capsule and bottom insets','directory navigation and three-mode choice persistence','lowest satisfaction retained as one rather than missing','whole-year family review without target or age','legacy data unchanged','reopen recovery','read failure never overwrites records','newest input waits for its own confirmation'],
- platformSimulator:'not_run',androidDevice:'not_run',iosDevice:'not_run'
-},null,2)+'\n');
-console.log('PASS: compiled questionnaire SDK contract checks (not platform/device verification).');
+import {JSDOM} from 'jsdom';
+const root=new URL('../minitool-dist/',import.meta.url),[html,app,qr]=await Promise.all(['index.html','app.js','qrcode.js'].map(name=>readFile(new URL(name,root),'utf8')));
+assert.match(html,/<body class="in-minitool">/);assert.doesNotMatch(html,/type="module"|<iframe|<object|<input[^>]+accept="image/);assert.doesNotMatch(app,/photoGet|photoPut|storePhoto|photo-store|saveNativePhoto/);
+const tick=()=>new Promise(r=>setTimeout(r,0)),key='year-review-2026-annual10-v3',oldKey='year-review-2026-questions-v2',old=JSON.stringify({schemaVersion:2,drafts:{personal:{answers:{10:{status:'answered',selected:['很不满意']}}}},photos:{items:[{photo:'photo-legacy'}]}}),storage=new Map([[oldKey,old]]);
+async function instance(failingRead=false){const dom=new JSDOM(html,{url:'https://container.test/index.html#question/1',runScripts:'outside-only'}),w=dom.window,calls=[];for(const name of ['localStorage','sessionStorage','indexedDB'])Object.defineProperty(w,name,{get(){throw new Error('Forbidden '+name);}});w.fetch=()=>assert.fail('Network forbidden');w.scrollTo=()=>{};w.xhs={launchOptions:{miniToolEnv:{buildVersion:9560001}},miniTool:{async getStorage({key}){calls.push('read');if(failingRead)throw new Error('Unavailable');return {errMsg:'getStorage:ok',data:storage.get(key)||''};},async setStorage({key,data}){calls.push('write');storage.set(key,data);return {errMsg:'setStorage:ok'};},async getWindowInfo(){return {windowHeight:844,safeArea:{top:24,bottom:810},menuButtons:{capsule:{bottom:62,width:110,height:32}}};}}};runInContext(qr,dom.getInternalVMContext());runInContext(app,dom.getInternalVMContext());for(let i=0;i<8;i++)await tick();return {dom,w,calls,async click(selector){const el=w.document.querySelector(selector);assert.ok(el,selector);el.click();await tick();await tick();},async route(value){w.history.pushState(null,'','#'+value);w.dispatchEvent(new w.PopStateEvent('popstate'));await tick();}};}
+const first=await instance();try{assert.ok(first.w.document.querySelector('[data-option="0"]'));assert.equal(first.w.document.documentElement.style.getPropertyValue('--native-header-top'),'70px');assert.equal(first.w.document.documentElement.style.getPropertyValue('--safe-area-inset-bottom'),'34px');for(const i of [0,1,2])await first.click(`[data-option="${i}"]`);assert.equal(JSON.parse(storage.get(key)).answers[1].selected.length,3);await first.route('question/7');assert.equal(first.w.document.querySelector('[data-option="0"]').getAttribute('aria-checked'),'true');await first.click('[data-option="0"]');assert.equal(JSON.parse(storage.get(key)).answers[7].selected[0],'很不满意');await first.click('[data-me-action=home]');assert.equal(first.w.document.querySelectorAll('.a-start [data-me-action=start]').length,1);assert.equal(first.w.document.querySelector('.q-album-shortcut'),null);assert.equal(storage.get(oldKey),old);}finally{first.dom.window.close();}
+const reopened=await instance();try{assert.equal(reopened.w.document.querySelectorAll('.q-option.selected').length,3);}finally{reopened.dom.window.close();}
+const before=storage.get(key),failed=await instance(true);try{await failed.click('[data-option="4"]');assert.equal(storage.get(key),before);assert.ok(!failed.calls.includes('write'));assert.match(failed.w.document.querySelector('#save-state').textContent,/未保存/);}finally{failed.dom.window.close();}
+const delayed=await instance(),pending=[];try{await delayed.route('question/3');delayed.w.xhs.miniTool.setStorage=({key,data})=>new Promise(resolve=>pending.push(()=>{storage.set(key,data);resolve({errMsg:'setStorage:ok'});}));const input=delayed.w.document.querySelector('#a-note');for(const value of ['第一版','最后一版']){input.value=value;input.dispatchEvent(new delayed.w.Event('input',{bubbles:true}));await tick();}assert.equal(pending.length,1);pending.shift()();await tick();await tick();assert.match(delayed.w.document.querySelector('#save-state').textContent,/正在保存/);pending.shift()();await tick();await tick();assert.equal(JSON.parse(storage.get(key)).answers[3].note,'最后一版');assert.equal(storage.get(oldKey),old);}finally{while(pending.length)pending.shift()();delayed.dom.window.close();}
+const zip=await readFile(new URL('../output/我的2026年终总结-小红书小工具.zip',import.meta.url));await writeFile(new URL('../output/小工具-接口契约自检.json',import.meta.url),JSON.stringify({status:'passed',kind:'SDK contract doubles only',zipSha256:createHash('sha256').update(zip).digest('hex'),checks:['10-question classic-script boot','native-only storage','safe area and capsule avoidance','unlimited multiple-choice persistence','lowest direct scale retained','only personal v2 answers migrate without changing the source','single homepage and no photo capabilities','reopen recovery','read failure never overwrites','latest input waits for confirmation'],platformSimulator:'not_run',androidDevice:'not_run',iosDevice:'not_run'},null,2)+'\n');console.log('PASS: compiled annual10 native SDK contract checks (not platform/device verification).');

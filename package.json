@@ -4,12 +4,13 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "test": "node scripts/sync-questions.mjs --check && node --test tests/*.test.mjs",
+    "test": "node scripts/sync-questions.mjs --check && node scripts/sync-assessment.mjs --check && node --test tests/*.test.mjs",
     "sync:questions": "node scripts/sync-questions.mjs",
     "build": "node scripts/build.mjs",
     "dev": "node scripts/serve.mjs",
     "build:minitool": "node scripts/build-minitool.mjs",
-    "check:minitool": "node scripts/check-minitool.mjs"
+    "check:minitool": "node scripts/check-minitool.mjs",
+    "sync:assessment": "node scripts/sync-assessment.mjs"
   },
   "engines": {
     "node": ">=22"
