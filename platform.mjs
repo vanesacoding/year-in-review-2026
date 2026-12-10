@@ -59,7 +59,7 @@ export async function saveImage(blob, filename, browserDownload) {
       const result=await api.saveMediaToPhotosAlbum({items:[{type:'image',filePath}]});
       const item=result?.results?.[0];
       if(result?.errMsg!=='saveMediaToPhotosAlbum:ok'||!Array.isArray(result.results)||result.results.length!==1||item?.index!==0||item.errCode!==0){
-        const error=new Error('这张长图还没保存成功，请保留本页后再试。');error.errCode=item?.errCode;throw error;
+        const error=new Error('这张图片还没保存成功，请保留本页后再试。');error.errCode=item?.errCode;throw error;
       }
     }else{
       const result=await api.saveImageToPhotosAlbum({filePath});

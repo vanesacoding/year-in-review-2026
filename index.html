@@ -3,11 +3,12 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <meta name="theme-color" content="#f7f4ec">
-  <meta name="description" content="见我、同路、家常、拾光。用20个小问回看自己、友情与亲情，用照片留下2026。生成自己的年度回顾，记录保存在本机。">
+  <meta name="theme-color" content="#fff8ee">
+  <meta name="description" content="你的2026，像哪一种小动物？用20个小问回看自己、友情与亲情，生成一张温暖的年度明信片。回答与照片保存在本机。">
   <title>我的2026年终总结</title>
   <link rel="icon" href="./icon.svg" type="image/svg+xml">
   <link rel="stylesheet" href="./questions.css">
+  <link rel="stylesheet" href="./postcard.css">
   <script src="./vendor/qrcode.js" defer></script>
   <script type="module" src="./question-app.mjs"></script>
 </head>
@@ -17,7 +18,11 @@
     <a class="brand" href="#directory" data-q-action="home" aria-label="回到年度目录"><span class="q-brand-mark" aria-hidden="true">20<br>26</span><span class="brand-title">我的2026年终总结</span></a>
     <button class="privacy-button" type="button" data-action="privacy" data-q-action="privacy"><span class="q-save-dot" aria-hidden="true"></span><span id="save-state">正在打开本机记录…</span></button>
   </header>
-  <main id="main" tabindex="-1"><section class="q-directory"><div class="q-directory-heading"><p class="q-eyebrow">2026 · 年度目录</p><h1>这一年，<span>从哪一页翻起？</span></h1></div><div class="q-directory-grid"><button class="q-entry" disabled><span class="q-entry-number">01</span><span class="q-entry-title">见我</span><span class="q-entry-subtitle">回看这一年的自己</span><span class="q-entry-status">20个小问</span></button><button class="q-entry" disabled><span class="q-entry-number">02</span><span class="q-entry-title">同路</span><span class="q-entry-subtitle">回看这一年的友情</span><span class="q-entry-status">20个小问</span></button><button class="q-entry" disabled><span class="q-entry-number">03</span><span class="q-entry-title">家常</span><span class="q-entry-subtitle">回看这一年的亲情</span><span class="q-entry-status">20个小问</span></button><button class="q-entry" disabled><span class="q-entry-number">04</span><span class="q-entry-title">拾光</span><span class="q-entry-subtitle">用照片留住这一年</span><span class="q-entry-status">1—9张照片</span></button></div><p class="q-soft-note" role="status">正在打开本机记录。若长时间没有就绪，请退出后重新打开。</p></section></main>
+  <main id="main" tabindex="-1"><section class="q-directory page-arrive">
+  <div class="q-home-hero"><div class="q-home-copy"><p class="q-eyebrow">写给走过2026的你</p><h1 tabindex="-1" data-page-title>你的2026，<br>像哪一种<span class="q-pencil-underline">小动物？</span></h1><p class="q-home-intro">回看自己、友情和亲情，<br>收好这一年的模样。</p></div><div class="q-home-scene" aria-hidden="true"><span class="q-scene-sun"></span><img class="q-animal q-scene-fox" src="./assets/fox.webp" alt="" aria-hidden="true" decoding="async"><img class="q-animal q-scene-otter" src="./assets/otter.webp" alt="" aria-hidden="true" decoding="async"><img class="q-animal q-scene-bear" src="./assets/bear.webp" alt="" aria-hidden="true" decoding="async"><span class="q-scene-note">日子里，有你。</span></div></div>
+  <nav class="q-directory-grid" aria-label="选择一篇年度回顾"><button type="button" disabled class="q-entry q-entry-personal" data-q-action="open-mode" data-mode="personal"><span class="q-entry-number">从自己开始</span><span class="q-entry-title">见我</span><span class="q-entry-subtitle">回看这一年的自己</span><img class="q-animal q-entry-art" src="./assets/fox.webp" alt="" aria-hidden="true" decoding="async"><span class="q-entry-status">20问 · 慢慢回看<span aria-hidden="true">↗</span></span></button><button type="button" disabled class="q-entry q-entry-friends" data-q-action="open-mode" data-mode="friends"><span class="q-entry-number">02</span><span class="q-entry-title">同路</span><span class="q-entry-subtitle">回看这一年的友情</span><img class="q-animal q-entry-art" src="./assets/otter.webp" alt="" aria-hidden="true" decoding="async"><span class="q-entry-status">20问 · 慢慢回看<span aria-hidden="true">↗</span></span></button><button type="button" disabled class="q-entry q-entry-family" data-q-action="open-mode" data-mode="family"><span class="q-entry-number">03</span><span class="q-entry-title">家常</span><span class="q-entry-subtitle">回看这一年的亲情</span><img class="q-animal q-entry-art" src="./assets/bear.webp" alt="" aria-hidden="true" decoding="async"><span class="q-entry-status">20问 · 慢慢回看<span aria-hidden="true">↗</span></span></button></nav>
+  <button type="button" disabled class="q-album-shortcut" data-q-action="open-mode" data-mode="photos"><span class="q-album-icon" aria-hidden="true">▧</span><span><strong>拾光</strong><span>给回顾添几张照片</span></span><i aria-hidden="true">↗</i></button>
+  <div class="q-directory-foot"><span>从哪一篇开始，都可以。</span></div></section><p class="q-soft-note q-static-loading" role="status">正在打开本机记录…</p></main>
   <footer class="site-footer"><span>给属于自己的日子，留一页。</span><span>2026 · YEAR IN VIEW</span></footer>
   <div id="toast" class="toast" role="status" aria-live="polite"></div>
   <dialog id="info-dialog" class="info-dialog"><div id="dialog-content"></div><button class="q-button q-primary dialog-close" data-action="close-dialog" data-q-action="close-dialog" type="button">知道了</button></dialog>

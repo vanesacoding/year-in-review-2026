@@ -19,7 +19,7 @@ if(!String.prototype.replaceAll)Object.defineProperty(String.prototype,'replaceA
 const publishedEntry=process.env.JIANNIAN_TOOL_ENTRY||'';
 if(publishedEntry){const u=new URL(publishedEntry);if(u.protocol!=='https:'||u.username||u.password)throw new Error('Published entry must be a public HTTPS URL');}
 await build({absWorkingDir:root,entryPoints:['question-app.mjs'],outfile:join(out,'app.js'),bundle:true,format:'iife',target:['es2017','chrome61'],define:{__MINITOOL_BUILD__:'true',__PUBLISHED_TOOL_ENTRY__:JSON.stringify(publishedEntry),globalThis:'window'},minify:true,sourcemap:false,legalComments:'inline',banner:{js:polyfills},plugins:[{name:'container-capabilities',setup(b){b.onLoad({filter:/platform-web\.mjs$/},()=>({contents:unsupported,loader:'js'}));b.onLoad({filter:/[\\/]share\.mjs$/},()=>({contents:legacy,loader:'js'}));}}]});
-let css=await readFile(join(root,'questions.css'),'utf8');
+let css=(await readFile(join(root,'questions.css'),'utf8'))+'\n'+(await readFile(join(root,'postcard.css'),'utf8'));
 css=css.replace(/\binset\s*:\s*([^;}]+)/g,(_,raw)=>{const a=raw.trim().split(/\s+/),t=a[0],r=a[1]||t,b=a[2]||t,l=a[3]||r;return `top:${t};right:${r};bottom:${b};left:${l}`;})
  .replace(/font-size:clamp\(44px,4\.5vw,67px\)/g,'font-size:54px;font-size:clamp(44px,4.5vw,67px)')
  .replace(/font-size:clamp\(100px,10\.9vw,153px\)/g,'font-size:125px;font-size:clamp(100px,10.9vw,153px)')
@@ -33,7 +33,7 @@ let html=await readFile(join(root,'index.html'),'utf8');
 html=html.replace('<body>','<body class="in-minitool">').replace(/\s*<link rel="stylesheet"[^>]+>/g,'').replace('<script type="module" src="./question-app.mjs"></script>','<script src="./app.js" defer></script>').replace('./vendor/qrcode.js','./qrcode.js').replace('</head>','<link rel="stylesheet" href="./style.css">\n</head>');
 await writeFile(join(out,'index.html'),html);await copyFile(join(root,'icon.svg'),join(out,'icon.svg'));
 await writeFile(join(out,'qrcode.js'),`/*\n${await readFile(join(root,'vendor/qrcode-LICENSE'),'utf8')}\n*/\n${await readFile(join(root,'vendor/qrcode.js'),'utf8')}`);
-for(const name of ['year-hand.ttf','year-hand-OFL.txt'])await copyFile(join(root,'assets',name),join(out,'assets',name));
+for(const name of ['year-hand.ttf','year-hand-OFL.txt',...['fox','beaver','cat','otter','capybara','bear','postcard-paper'].map(n=>n+'.webp')])await copyFile(join(root,'assets',name),join(out,'assets',name));
 const js=await readFile(join(out,'app.js'),'utf8');
 const forbidden=[/\bfetch\s*\(/,/\bXMLHttpRequest\b/,/\bindexedDB\b/,/\blocalStorage\b/,/\bsessionStorage\b/,/navigator\.clipboard/,/\.download\s*=/,/\beval\s*\(/,/\bnew Function\b/,/\bWebAssembly\b/,/type=["']module/,/\bimport\s*\(/];
 for(const pattern of forbidden)if(pattern.test(js))throw new Error('Container capability still present: '+pattern);
@@ -43,5 +43,5 @@ const files=await gather(out),zip=await zipImages(files),bytes=Buffer.from(await
 if(bytes.length>10*1024*1024)throw new Error('ZIP exceeds 10 MiB');await writeFile(zipPath,bytes);
 const sha=createHash('sha256').update(bytes).digest('hex');
 await copyFile(join(root,'docs','小红书上传指南.md'),join(artifacts,'小红书上传指南.md'));
-await writeFile(join(artifacts,'小工具-静态校验摘要.txt'),`我的2026年终总结 · 见我、同路、家常与拾光\n规范：minitool-zip-builder 1.11.1；在线契约核对日期 2026-12-10\nZIP：${zipPath}\nSHA256：${sha}\n大小：${bytes.length} bytes\n文件：${files.map(f=>f.name).join(', ')}\n通过：根目录唯一 index.html；经典外置 JS；ES2017 / Chrome61 语法目标；资源全量本地打包；未发现被禁的网络、浏览器存储、下载或剪贴板调用；必要运行时 API 与 CSS 基线回退；9.56+ 使用 saveMediaToPhotosAlbum 并逐项确认，已知旧版本检查旧相册接口实际响应。\n首屏：静态即避让原生顶部区域；无需 JS 也可见真实标题、用途及打开状态。照片按需解码，三套20问逐题选择，友情与亲情回顾全年整体体验，年度目录支持独立续答，长图按内容伸展并释放，无云端依赖。\n待验证：创服平台模拟器、Android 真机扫码、iOS 真机扫码；Chrome61 CSS 与真实性能未实测。\n入口：当前自绘二维码指向 GitHub Pages 年度目录，不宣称原生小工具码。上传发布后可通过平台分享工具卡片；如需图片二维码直达小工具，请提供平台实际访问链接后重新构建。\n`);
+await writeFile(join(artifacts,'小工具-静态校验摘要.txt'),`我的2026年终总结 · 见我、同路、家常与拾光\n规范：minitool-zip-builder 1.11.1；在线契约核对日期 2026-12-10\nZIP：${zipPath}\nSHA256：${sha}\n大小：${bytes.length} bytes\n文件：${files.map(f=>f.name).join(', ')}\n通过：根目录唯一 index.html；经典外置 JS；ES2017 / Chrome61 语法目标；资源全量本地打包；未发现被禁的网络、浏览器存储、下载或剪贴板调用；必要运行时 API 与 CSS 基线回退；9.56+ 使用 saveMediaToPhotosAlbum 并逐项确认，已知旧版本检查旧相册接口实际响应。\n首屏：静态即避让原生顶部区域；无需 JS 也可见真实标题、用途及打开状态。照片按需解码并分为自己、朋友、家人，共享9张上限；三套20问原样冻结，独立续答；六只动物与纸张插画本地打包，默认3:4明信片，更多中保留含照片的完整长图，无云端依赖。\n待验证：创服平台模拟器、Android 真机扫码、iOS 真机扫码；Chrome61 CSS 与真实性能未实测。\n入口：当前自绘二维码指向 GitHub Pages 年度目录，不宣称原生小工具码。上传发布后可通过平台分享工具卡片；如需图片二维码直达小工具，请提供平台实际访问链接后重新构建。\n`);
 console.log(JSON.stringify({zipPath,bytes:bytes.length,sha256:sha,files:files.length,staticCheck:'passed',deviceCheck:'pending'},null,2));

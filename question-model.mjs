@@ -1,4 +1,5 @@
 import {BANKS,EXTRA_RESPONSES} from './question-data.mjs';
+import {normalizePhotoItems} from './photo-album.mjs';
 export {BANKS,EXTRA_RESPONSES};
 export const QUESTION_KEY='year-review-2026-questions-v2',PREVIOUS_QUESTION_KEY='year-review-2026-questions-v1';
 export const MODES=['personal','friends','family'];
@@ -12,7 +13,7 @@ export const questionAt=(mode,d,n)=>BANKS[mode]?.questions[n-1];
 export function normalizeDraft(mode,raw={}){const d=blankDraft();if(!raw||typeof raw!=='object')return d;
  d.position=Math.max(1,Math.min(20,Math.floor(Number(raw.position)||1)));for(const field of ['title','summary','ending'])d[field]=cleanText(raw[field],field==='title'?40:field==='summary'?360:120);d.done=raw.done===true;d.share={map:raw.share?.map!==false,needs:raw.share?.needs===true};
  for(let n=1;n<=20;n++){const a=raw.answers?.[n],q=questionAt(mode,d,n);if(!a||typeof a!=='object')continue;const allowed=[...q.options,...q.extraResponses||[]],values=[...new Set(Array.isArray(a.selected)?a.selected.filter(v=>allowed.includes(v)):[])],exclusive=values.find(v=>(q.exclusive||[]).includes(v));d.answers[n]={status:statuses.includes(a.status)?a.status:'answered',selected:exclusive?[exclusive]:values.slice(0,q.type==='multiple'?2:1),note:q.optionalText?cleanText(a.note):''};}return d;}
-export function normalizeJournal(raw){if(!raw||raw.schemaVersion!==2)throw new Error('这份记录的版本暂时无法读取，原记录会保留。');const j=blankJournal();j.activeMode=[...MODES,'photos'].includes(raw.activeMode)?raw.activeMode:'personal';for(const m of MODES)j.drafts[m]=normalizeDraft(m,raw.drafts?.[m]);j.photos={items:(Array.isArray(raw.photos?.items)?raw.photos.items:[]).filter(p=>/^photo-[a-z0-9-]{1,80}$/i.test(p?.photo||'')).slice(0,9).map(p=>({photo:p.photo})),title:cleanText(raw.photos?.title,40)||j.photos.title,caption:cleanText(raw.photos?.caption)};j.updatedAt=cleanText(raw.updatedAt,40);return j;}
+export function normalizeJournal(raw){if(!raw||raw.schemaVersion!==2)throw new Error('这份记录的版本暂时无法读取，原记录会保留。');const j=blankJournal();j.activeMode=[...MODES,'photos'].includes(raw.activeMode)?raw.activeMode:'personal';for(const m of MODES)j.drafts[m]=normalizeDraft(m,raw.drafts?.[m]);j.photos={items:normalizePhotoItems(raw.photos?.items),title:cleanText(raw.photos?.title,40)||j.photos.title,caption:cleanText(raw.photos?.caption)};j.updatedAt=cleanText(raw.updatedAt,40);return j;}
 export function answerAt(mode,d,n){const q=questionAt(mode,d,n),a=d.answers[n];if(!q||a?.status!=='answered')return null;const allowed=[...q.options,...q.extraResponses||[]],values=(a.selected||[]).filter(v=>allowed.includes(v)),exclusive=values.find(v=>(q.exclusive||[]).includes(v)),selected=exclusive?[exclusive]:values.slice(0,q.type==='multiple'?2:1),note=q.optionalText?cleanText(a.note).trim():'';return selected.length||note?{selected,note}:null;}
 export const choices=(mode,d,n)=>answerAt(mode,d,n)?.selected||[];
 export const selected=(mode,d,n)=>choices(mode,d,n)[0]||'';

@@ -36,7 +36,7 @@ try{
  assert.equal(saved.drafts.personal.answers[5].selected[0],'很不满意');
  assert.equal(saved.drafts.personal.answers[1].selected[0],'工作或学习有变化');
  assert.equal(storage.get(legacyKey),'OLD_RECORD_MUST_STAY');
- await first.click('[data-q-action="home"]');assert.equal(first.w.document.querySelectorAll('.q-entry').length,4);await first.click('[data-mode="family"]');
+ await first.click('[data-q-action="home"]');assert.equal(first.w.document.querySelectorAll('.q-entry').length,3);assert.ok(first.w.document.querySelector('.q-album-shortcut'));await first.click('[data-mode="family"]');
  await first.click('[data-option="3"]');assert.equal(first.w.document.querySelector('[data-q-action="age"]'),null);
  await first.route('questions/family/7');assert.match(first.w.document.querySelector('h1').textContent,/确实收到过/);
  await first.click('[data-option="0"]');assert.equal(JSON.parse(storage.get(key)).drafts.family.age,undefined);assert.equal(JSON.parse(storage.get(key)).schemaVersion,2);
