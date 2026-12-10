@@ -24,6 +24,24 @@ function nativeWindow(version,methods){
 }
 const imageBlob=()=>new Blob(['contract-fixture'],{type:'image/png'});
 
+test('posting a note sends the prepared local image, Unicode title and body to the editable native publisher',async t=>{
+ imageReader();const calls=[];nativeWindow(9560001,{async writeTempFile({data}){assert.match(data,/^data:image\/png;base64,/);calls.push('temp');return {filePath:'xhsfile://annual-card.png'};},async postNote(payload){calls.push(payload);return {errMsg:'postNote:ok'};}});t.after(()=>{delete globalThis.window;delete globalThis.FileReader;});
+ const p=await import('../platform.mjs?note-payload');assert.equal(await p.postImages([imageBlob()],'🐻'.repeat(21),'年'.repeat(1001)),'complete');assert.deepEqual(calls,['temp',{title:'🐻'.repeat(20),content:'年'.repeat(1000),pageType:'photo_publish',mediaInfo:{image_resources:[{url:'xhsfile://annual-card.png'}]}}]);
+});
+test('a failed temporary file or unconfirmed native response cannot report a successful note',async t=>{
+ imageReader();let path='',posts=0;nativeWindow(9560001,{async writeTempFile(){return {filePath:path};},async postNote(){posts++;return undefined;}});t.after(()=>{delete globalThis.window;delete globalThis.FileReader;});
+ const p=await import('../platform.mjs?note-failures');await assert.rejects(p.postImages([imageBlob()],'标题','正文'),/卡片暂时/);assert.equal(posts,0);path='xhsfile://annual.png';await assert.rejects(p.postImages([imageBlob()],'标题','正文'),/确认分享/);await assert.rejects(p.postImages([],'标题','正文'),/1到18/);
+ window.xhs.miniTool.postNote=async()=>({errMsg:'postNote:fail denied'});await assert.rejects(p.postImages([imageBlob()],'标题','正文'),/没能打开/);
+});
+test('cancelling the native note preserves a distinct outcome without retrying or saving to the album',async t=>{
+ imageReader();let calls=0;nativeWindow(9560001,{async writeTempFile(){return {filePath:'xhsfile://annual.png'};},async postNote(){calls++;throw {errMsg:'postNote:fail user cancel'};},async saveMediaToPhotosAlbum(){assert.fail('Sharing must not save implicitly');}});t.after(()=>{delete globalThis.window;delete globalThis.FileReader;});
+ const p=await import('../platform.mjs?note-cancel');assert.equal(await p.postImages([imageBlob()],'标题','正文'),'cancelled');assert.equal(calls,1);
+});
+test('tool sharing uses only the documented card type and respects minimum version and rejected responses',async t=>{
+ const calls=[];nativeWindow(9530001,{async share(payload){calls.push(payload);return {errMsg:'share:ok'};}});t.after(()=>delete globalThis.window);const p=await import('../platform.mjs?tool-card-share');await p.shareTool();assert.deepEqual(calls,[{type:'card'}]);
+ window.xhs.launchOptions.miniToolEnv.buildVersion=9520001;await assert.rejects(p.shareTool(),/升级/);assert.equal(calls.length,1);window.xhs.launchOptions.miniToolEnv.buildVersion=9530001;window.xhs.miniTool.share=async()=>{throw {errCode:15502};};await assert.rejects(p.shareTool(),/全屏页/);
+});
+
 test('new clients save exactly one long image through the unified API and confirm its per-item result',async t=>{
  imageReader();const calls=[];
  nativeWindow(9560001,{

@@ -1,6 +1,6 @@
 import { build } from 'esbuild';
 import { readFile, writeFile, mkdir, copyFile, readdir, rm } from 'node:fs/promises';
-import { resolve, dirname, join } from 'node:path';
+import { resolve, dirname, join, extname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createHash } from 'node:crypto';
 import { zipImages } from '../zip.mjs';
@@ -20,6 +20,8 @@ const publishedEntry=process.env.JIANNIAN_TOOL_ENTRY||'';
 if(publishedEntry){const u=new URL(publishedEntry);if(u.protocol!=='https:'||u.username||u.password)throw new Error('Published entry must be a public HTTPS URL');}
 await build({absWorkingDir:root,entryPoints:['assessment-app.mjs'],outfile:join(out,'app.js'),bundle:true,format:'iife',target:['es2017','chrome61'],define:{__MINITOOL_BUILD__:'true',__PUBLISHED_TOOL_ENTRY__:JSON.stringify(publishedEntry),globalThis:'window'},minify:true,sourcemap:false,legalComments:'inline',banner:{js:polyfills},plugins:[{name:'container-capabilities',setup(b){b.onLoad({filter:/platform-web\.mjs$/},()=>({contents:unsupported,loader:'js'}));b.onLoad({filter:/[\\/]share\.mjs$/},()=>({contents:legacy,loader:'js'}));}}]});
 let css=(await readFile(join(root,'questions.css'),'utf8'))+'\n'+(await readFile(join(root,'postcard.css'),'utf8'))+'\n'+(await readFile(join(root,'assessment.css'),'utf8'));
+css=css.replace('./assets/year-hand.ttf','./assets/year-hand.woff').replace("format('truetype')","format('woff')");
+css=`/* Local YearHand font license\n${await readFile(join(root,'assets/year-hand-OFL.txt'),'utf8')}\n*/\n`+css;
 css=css.replace(/\binset\s*:\s*([^;}]+)/g,(_,raw)=>{const a=raw.trim().split(/\s+/),t=a[0],r=a[1]||t,b=a[2]||t,l=a[3]||r;return `top:${t};right:${r};bottom:${b};left:${l}`;})
  .replace(/font-size:clamp\(44px,4\.5vw,67px\)/g,'font-size:54px;font-size:clamp(44px,4.5vw,67px)')
  .replace(/font-size:clamp\(100px,10\.9vw,153px\)/g,'font-size:125px;font-size:clamp(100px,10.9vw,153px)')
@@ -33,13 +35,15 @@ let html=await readFile(join(root,'index.html'),'utf8');
 html=html.replace('<body>','<body class="in-minitool">').replace(/\s*<link rel="stylesheet"[^>]+>/g,'').replace('<script type="module" src="./assessment-app.mjs"></script>','<script src="./app.js" defer></script>').replace('./vendor/qrcode.js','./qrcode.js').replace('</head>','<link rel="stylesheet" href="./style.css">\n</head>');
 await writeFile(join(out,'index.html'),html);await copyFile(join(root,'icon.svg'),join(out,'icon.svg'));
 await writeFile(join(out,'qrcode.js'),`/*\n${await readFile(join(root,'vendor/qrcode-LICENSE'),'utf8')}\n*/\n${await readFile(join(root,'vendor/qrcode.js'),'utf8')}`);
-for(const name of ['year-hand.ttf','year-hand-OFL.txt',...['fox','beaver','cat','otter','capybara','bear','owl','penguin','postcard-paper'].map(n=>n+'.webp')])await copyFile(join(root,'assets',name),join(out,'assets',name));
+for(const name of ['year-hand.woff',...['fox','beaver','cat','otter','capybara','bear','owl','penguin','postcard-paper'].map(n=>n+'.webp')])await copyFile(join(root,'assets',name),join(out,'assets',name));
 const js=await readFile(join(out,'app.js'),'utf8');
 const forbidden=[/\bfetch\s*\(/,/\bXMLHttpRequest\b/,/\bindexedDB\b/,/\blocalStorage\b/,/\bsessionStorage\b/,/navigator\.clipboard/,/\.download\s*=/,/\beval\s*\(/,/\bnew Function\b/,/\bWebAssembly\b/,/type=["']module/,/\bimport\s*\(/];
 for(const pattern of forbidden)if(pattern.test(js))throw new Error('Container capability still present: '+pattern);
 if(/<script(?![^>]*src)[^>]*>[\s\S]*?\S[\s\S]*?<\/script>|<iframe|<object|<base|(?:src|href)=["']https?:\/\//i.test(html))throw new Error('Invalid container HTML');
 async function gather(dir,prefix=''){const result=[];for(const item of await readdir(dir,{withFileTypes:true})){const name=prefix+item.name;if(item.isDirectory())result.push(...await gather(join(dir,item.name),name+'/'));else result.push({name,blob:new Blob([await readFile(join(dir,item.name))])});}return result;}
-const files=await gather(out),zip=await zipImages(files),bytes=Buffer.from(await zip.arrayBuffer()),zipPath=join(artifacts,'我的2026年终总结-小红书小工具.zip');
+const files=await gather(out),allowed=new Set(['.html','.css','.js','.png','.jpg','.jpeg','.gif','.webp','.svg','.woff','.woff2','.json']);
+for(const file of files)if(!allowed.has(extname(file.name).toLowerCase()))throw new Error('Unsupported container resource: '+file.name);
+const zip=await zipImages(files),bytes=Buffer.from(await zip.arrayBuffer()),zipPath=join(artifacts,'我的2026年终总结-小红书小工具.zip');
 if(bytes.length>10*1024*1024)throw new Error('ZIP exceeds 10 MiB');await writeFile(zipPath,bytes);
 const sha=createHash('sha256').update(bytes).digest('hex');
 await copyFile(join(root,'docs','小红书上传指南.md'),join(artifacts,'小红书上传指南.md'));

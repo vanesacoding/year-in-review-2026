@@ -73,12 +73,34 @@ export async function saveImage(blob, filename, browserDownload) {
   }
 }
 export async function postImages(blobs, title, content) {
+  if(!Array.isArray(blobs)||blobs.length<1||blobs.length>18)throw new Error('请准备1到18张图片后再分享。');
   const api = await nativeApi(['postNote','writeTempFile'],9430);
   const image_resources=[];
-  for(const blob of blobs){const result=await api.writeTempFile({data:await blobData(blob)});if(!result?.filePath)throw new Error('有一张图片准备失败，请再试一次。');image_resources.push({url:result.filePath});}
-  await api.postNote({title:[...title].slice(0,20).join(''),content:[...content].slice(0,1000).join(''),pageType:'photo_publish',mediaInfo:{image_resources}});
+  for(const blob of blobs){const result=await bounded(api.writeTempFile({data:await blobData(blob)}));if(typeof result?.filePath!=='string'||!result.filePath.trim())throw new Error('卡片暂时没准备好，请保留本页后重试。');image_resources.push({url:result.filePath});}
+  try{
+    // Editing the native note can take time. Do not time it out or retry publishing.
+    const result=await api.postNote({title:[...String(title||'')].slice(0,20).join(''),content:[...String(content||'')].slice(0,1000).join(''),pageType:'photo_publish',mediaInfo:{image_resources}});
+    if(result?.errMsg!=='postNote:ok')throw result||new Error('暂时没能确认分享，请保留卡片后再试。');
+    return 'complete';
+  }catch(error){
+    if(/cancel|取消/i.test(String(error?.errMsg||error?.message||'')))return 'cancelled';
+    if(error instanceof Error)throw error;
+    throw new Error('暂时没能打开小红书发布页，卡片仍留在这里。');
+  }
 }
-export async function shareTool() { const api=await nativeApi(['share'],9530);await api.share({type:'card'}); }
+export async function shareTool() {
+  const api=await nativeApi(['share'],9530);
+  try{
+    const result=await api.share({type:'card'});
+    if(result?.errMsg!=='share:ok')throw result||new Error('暂时没能确认分享，请稍后再试。');
+  }catch(error){
+    if(/cancel|取消/i.test(String(error?.errMsg||error?.message||'')))return;
+    if(error?.errCode===15502)throw new Error('请在小工具全屏页尝试分享，或稍后重试。');
+    if(error?.errCode===15503)throw new Error('今天分享的次数较多，可以先保存年度卡片。');
+    if(error instanceof Error)throw error;
+    throw new Error('暂时没能打开分享面板，请稍后再试。');
+  }
+}
 export async function adaptNativeInsets(){
   if(!isMiniTool())return;
   try{
