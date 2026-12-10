@@ -1,8 +1,7 @@
 import { isMiniTool, readLocal, saveNativePhoto } from './platform.mjs';
 import { photoGet, photoPut } from './platform-web.mjs';
 const images = new Map();
-const demoImages = {walk:'./assets/demo-walk.jpg',cake:'./assets/demo-cake.jpg',cat:'./assets/demo-cat.jpg'};
-export const photoSource = m => m.demo ? demoImages[m.demo] || '' : images.get(m.photo) || '';
+export const photoSource = m => images.get(m.photo) || '';
 export async function hydratePhotos(s){
   for(const m of s.archive.moments){
     if(!m.photo||images.has(m.photo))continue;

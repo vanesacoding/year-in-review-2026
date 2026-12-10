@@ -3,7 +3,7 @@ import { buildReport } from './core.mjs';
 import { archiveFacts } from './archive-data.mjs';
 import { drawYear, drawWorker } from './doodles.mjs';
 
-export const REVIEW_ENTRY = 'https://vanesacoding.github.io/year-in-review-2026/#review/1';
+export const REVIEW_ENTRY = 'https://vanesacoding.github.io/year-in-review-2026/#directory';
 const clean = (value, max) => [...String(value ?? '').replace(/\s+/g, ' ').trim()].slice(0, max).join('');
 const excerpt = (value, max) => {
   const text = String(value ?? '').replace(/\s+/g, ' ').trim();
@@ -19,7 +19,7 @@ export function reviewEntryUrl(href = REVIEW_ENTRY) {
     const url = new URL(href);
     if (!['https:', 'http:'].includes(url.protocol) || ['localhost', '127.0.0.1', '[::1]'].includes(url.hostname)) return REVIEW_ENTRY;
     const entry = new URL('./', url);
-    entry.search = ''; entry.hash = 'review/1'; entry.username = ''; entry.password = '';
+    entry.search = ''; entry.hash = 'directory'; entry.username = ''; entry.password = '';
     return entry.href;
   } catch { return REVIEW_ENTRY; }
 }

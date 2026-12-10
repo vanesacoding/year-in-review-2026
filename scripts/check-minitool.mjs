@@ -8,7 +8,7 @@ const [html,app,qr]=await Promise.all(['index.html','app.js','qrcode.js'].map(na
 assert.match(html,/<body class="in-minitool">/);
 assert.doesNotMatch(html,/type="module"|<iframe|<object|<script(?![^>]*src)[^>]*>\s*\S/);
 const tick=()=>new Promise(resolve=>setTimeout(resolve,0));
-const key='year-review-2026-questions-v1',legacyKey='jiannian-2026-v1',storage=new Map([[legacyKey,'OLD_RECORD_MUST_STAY']]);
+const key='year-review-2026-questions-v2',legacyKey='jiannian-2026-v1',storage=new Map([[legacyKey,'OLD_RECORD_MUST_STAY']]);
 async function instance(failingRead=false){
  const dom=new JSDOM(html,{url:'https://container.test/index.html#questions/personal/1',runScripts:'outside-only'}),w=dom.window,calls=[];
  for(const name of ['localStorage','sessionStorage','indexedDB'])Object.defineProperty(w,name,{configurable:true,get(){throw new Error('Forbidden web storage: '+name);}});
@@ -34,12 +34,12 @@ try{
  await first.route('questions/personal/5');await first.click('[data-option="0"]');
  const saved=JSON.parse(storage.get(key));
  assert.equal(saved.drafts.personal.answers[5].selected[0],'很不满意');
- assert.equal(saved.drafts.personal.answers[1].selected[0],'工作或学习安排变了');
+ assert.equal(saved.drafts.personal.answers[1].selected[0],'工作或学习有变化');
  assert.equal(storage.get(legacyKey),'OLD_RECORD_MUST_STAY');
- await first.click('[data-q-action="home"]');await first.click('[data-mode="family"]');await first.click('[data-q-action="start"]');
- await first.click('[data-option="3"]');await first.click('[data-q-action="age"][data-age="0—2岁"]');
- await first.route('questions/family/7');assert.match(first.w.document.querySelector('h1').textContent,/其他成年人/);
- await first.click('[data-option="0"]');assert.equal(JSON.parse(storage.get(key)).drafts.family.age,'0—2岁');
+ await first.click('[data-q-action="home"]');assert.equal(first.w.document.querySelectorAll('.q-entry').length,4);await first.click('[data-mode="family"]');
+ await first.click('[data-option="3"]');assert.equal(first.w.document.querySelector('[data-q-action="age"]'),null);
+ await first.route('questions/family/7');assert.match(first.w.document.querySelector('h1').textContent,/确实收到过/);
+ await first.click('[data-option="0"]');assert.equal(JSON.parse(storage.get(key)).drafts.family.age,undefined);assert.equal(JSON.parse(storage.get(key)).schemaVersion,2);
 }finally{first.dom.window.close();}
 const reopened=await instance();
 try{assert.equal(reopened.w.document.querySelector('[data-option="0"]').getAttribute('aria-checked'),'true');}
@@ -64,7 +64,7 @@ try{
 const zip=await readFile(new URL('../output/我的2026年终总结-小红书小工具.zip',import.meta.url));
 await writeFile(new URL('../output/小工具-接口契约自检.json',import.meta.url),JSON.stringify({
  status:'passed',kind:'SDK contract doubles only',zipSha256:createHash('sha256').update(zip).digest('hex'),
- checks:['classic-script questionnaire boot','native-only storage','logical capsule and bottom insets','three-mode choice persistence','lowest satisfaction retained as one rather than missing','infant questions refer to adult support','legacy data unchanged','reopen recovery','read failure never overwrites records','newest input waits for its own confirmation'],
+ checks:['classic-script questionnaire boot','native-only storage','logical capsule and bottom insets','directory navigation and three-mode choice persistence','lowest satisfaction retained as one rather than missing','whole-year family review without target or age','legacy data unchanged','reopen recovery','read failure never overwrites records','newest input waits for its own confirmation'],
  platformSimulator:'not_run',androidDevice:'not_run',iosDevice:'not_run'
 },null,2)+'\n');
 console.log('PASS: compiled questionnaire SDK contract checks (not platform/device verification).');

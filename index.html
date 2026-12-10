@@ -3,8 +3,8 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <meta name="theme-color" content="#f7f5ef">
-  <meta name="description" content="20个选择，慢慢看见2026年的自己。个人、好友、家人年度回顾与年度9图，生成专属总结和分享长图。无需登录，记录保存在本机。">
+  <meta name="theme-color" content="#f7f4ec">
+  <meta name="description" content="见我、同路、家常、拾光。用20个小问回看自己、友情与亲情，用照片留下2026。生成自己的年度回顾，记录保存在本机。">
   <title>我的2026年终总结</title>
   <link rel="icon" href="./icon.svg" type="image/svg+xml">
   <link rel="stylesheet" href="./questions.css">
@@ -14,11 +14,11 @@
 <body>
   <a href="#main" class="skip-link">跳到主要内容</a>
   <header class="site-header">
-    <a class="brand" href="#home/personal" data-q-action="home" aria-label="我的2026，回到首页"><span class="q-brand-mark" aria-hidden="true">20<br>26</span><span>我的2026年终总结</span></a>
+    <a class="brand" href="#directory" data-q-action="home" aria-label="回到年度目录"><span class="q-brand-mark" aria-hidden="true">20<br>26</span><span class="brand-title">我的2026年终总结</span></a>
     <button class="privacy-button" type="button" data-action="privacy" data-q-action="privacy"><span class="q-save-dot" aria-hidden="true"></span><span id="save-state">正在打开本机记录…</span></button>
   </header>
-  <main id="main" tabindex="-1"><section class="q-cover"><div class="q-cover-copy"><p class="q-eyebrow">2026 / 写给自己的一年</p><h1>我的2026，<br>原来是这样。</h1><p class="q-cover-description">20个选择，慢慢看见这一年的自己。</p><p class="q-soft-note" role="status">正在打开你的回顾。若长时间没有就绪，请退出后重新打开。</p><button type="button" class="q-button q-primary" disabled>正在准备20问…</button></div></section></main>
-  <footer class="site-footer"><span>给普通却属于自己的日子，留一页。</span><span>2026 → 2027</span></footer>
+  <main id="main" tabindex="-1"><section class="q-directory"><div class="q-directory-heading"><p class="q-eyebrow">2026 · 年度目录</p><h1>这一年，<span>从哪一页翻起？</span></h1></div><div class="q-directory-grid"><button class="q-entry" disabled><span class="q-entry-number">01</span><span class="q-entry-title">见我</span><span class="q-entry-subtitle">回看这一年的自己</span><span class="q-entry-status">20个小问</span></button><button class="q-entry" disabled><span class="q-entry-number">02</span><span class="q-entry-title">同路</span><span class="q-entry-subtitle">回看这一年的友情</span><span class="q-entry-status">20个小问</span></button><button class="q-entry" disabled><span class="q-entry-number">03</span><span class="q-entry-title">家常</span><span class="q-entry-subtitle">回看这一年的亲情</span><span class="q-entry-status">20个小问</span></button><button class="q-entry" disabled><span class="q-entry-number">04</span><span class="q-entry-title">拾光</span><span class="q-entry-subtitle">用照片留住这一年</span><span class="q-entry-status">1—9张照片</span></button></div><p class="q-soft-note" role="status">正在打开本机记录。若长时间没有就绪，请退出后重新打开。</p></section></main>
+  <footer class="site-footer"><span>给属于自己的日子，留一页。</span><span>2026 · YEAR IN VIEW</span></footer>
   <div id="toast" class="toast" role="status" aria-live="polite"></div>
   <dialog id="info-dialog" class="info-dialog"><div id="dialog-content"></div><button class="q-button q-primary dialog-close" data-action="close-dialog" data-q-action="close-dialog" type="button">知道了</button></dialog>
   <dialog id="q-reset-dialog" class="info-dialog"><h2>重新回顾这一页？</h2><p id="q-reset-description"></p><div class="dialog-actions"><button type="button" class="q-button" data-q-action="cancel-reset">保留记录</button><button type="button" class="q-button q-primary" data-q-action="confirm-reset">重新开始</button></div></dialog>

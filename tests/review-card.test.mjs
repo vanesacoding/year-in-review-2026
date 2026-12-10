@@ -39,7 +39,7 @@ test('the QR starts the tool and strips query strings, report identifiers and pr
   assert.equal(reviewEntryUrl('https://vanesacoding.github.io/year-in-review-2026/?story=PRIVATE_ID#s=PRIVATE_ANSWERS'),REVIEW_ENTRY);
   assert.equal(reviewEntryUrl('http://127.0.0.1:4186/#card'),REVIEW_ENTRY);
   assert.equal(reviewEntryUrl('javascript:alert(1)'),REVIEW_ENTRY);
-  assert.equal(reviewEntryUrl('https://example.com/demo/index.html?secret=PRIVATE#card'),'https://example.com/demo/#review/1');
+  assert.equal(reviewEntryUrl('https://example.com/demo/index.html?secret=PRIVATE#card'),'https://example.com/demo/#directory');
 });
 test('the export page has one PNG preview and one save action',()=>{
   const s=exampleState(),html=renderCardPage(s,false);
