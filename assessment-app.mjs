@@ -4,7 +4,7 @@ import {renderShareImage,renderPrivateImage} from './assessment-image.mjs';
 import {isMiniTool,readLocal,writeLocal,saveImage,postImages,shareTool,adaptNativeInsets} from './platform.mjs';
 import {buildXiaohongshuNote} from './assessment-sharing.mjs';
 import {browserDownload} from './platform-web.mjs';
-import {entryUrl} from './assessment-link.mjs';
+import {entryUrl,SHARE_PRIVACY_COPY} from './assessment-link.mjs';
 const main=document.querySelector('#main'),saveLabel=document.querySelector('#save-state');
 let state=blankAssessment(),page='home',loaded=false,readFailed=false,revision=0,toastTimer;
 let imageRevision=0,objectUrl='',imageBlob=null,imageKey='',imageTask=null,saving=false,sharing=false,toolSharing=false;
@@ -48,7 +48,7 @@ async function shareCurrentTool(){
  finally{toolSharing=false;syncImageControls();}
 }
 document.addEventListener('click',async event=>{const el=event.target.closest('[data-me-action]');if(!el)return;event.preventDefault();const action=el.dataset.meAction;
- if(action==='privacy'){document.querySelector('#dialog-content').innerHTML='<h2>这份回顾，先留给自己。</h2><p>回答只在本机保存。清理应用数据或更换设备后，记录不能自动找回。</p><p>分享图只包含预览中的文字与插画。二维码打开工具首页，不包含你的回答。年度雷达和完整回顾留在个人结果中。</p>';dialog('#info-dialog');return;}if(action==='close-dialog'){dialog('#info-dialog',false);return;}if(!loaded){note('正在打开本机记录，请稍等一下。');return;}
+ if(action==='privacy'){document.querySelector('#dialog-content').innerHTML='<h2>这份回顾，先留给自己。</h2><p>回答只在本机保存。清理应用数据或更换设备后，记录不能自动找回。</p><p>'+SHARE_PRIVACY_COPY+'</p>';dialog('#info-dialog');return;}if(action==='close-dialog'){dialog('#info-dialog',false);return;}if(!loaded){note('正在打开本机记录，请稍等一下。');return;}
  try{if(action==='home'){await save();go('home');}else if(action==='start')start();
  else if(action==='choice'){const index=Number(el.dataset.option),value=QUESTIONS[state.position-1].options[index];if(toggleChoice(state,state.position,value)){save();render(false);main.querySelector(`[data-option="${index}"]`)?.focus({preventScroll:true});}}
  else if(action==='response'){setResponse(state,state.position,el.dataset.status);save();render(false);}
